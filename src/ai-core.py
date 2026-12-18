@@ -42,13 +42,24 @@ SYNONYMS = {
     "делаю": ["создаю", "разрабатываю"]
 }
 
+PROPER_NAMES = {
+    "c#": "C#",
+    "c++": "C++",
+    ".net": ".NET",
+    "unity": "Unity",
+    "python": "Python",
+    "microsoft": "Microsoft",
+    "ии": "ИИ",
+    "пк": "ПК",
+    "ос": "ОС"
+}
+
 def clean_words(text):
-    # Теперь сохраняем символы # и +, чтобы ИИ понимал C#, C++ и т.д.
-    return re.findall(r'[а-яёa-z0-9#+]+', text.lower())
+    raw_tokens = re.findall(r'\.?[а-яёa-z0-9#+]+(?:[-.][а-яёa-z0-9#+]+)*', text.lower())
+    return [t for t in raw_tokens if t not in {".", "-"}]
 
 def split_sentences(text):
-    # Разбиваем предложения по точкам, но не ломаем названия вроде .NET
-    parts = re.split(r'(?<!\s)[.!?]+(?:\s+|$)', text)
+    parts = re.split(r'[!?]+(?:\s+|$)|\.(?=\s+[А-ЯЁA-Z0-9«"]|\s*$)', text)
     return [p.strip() for p in parts if p.strip()]
 
 # Пути к файлам
@@ -141,7 +152,7 @@ else:
     weights_input_hidden, weights_hidden_output = train_network()
     print("Обучение завершено!\n")
 
-# 4. УМНЫЙ ГЕНЕРАТОР РЕЧИ С ИЗОЛЯЦИЕЙ ТЕМЫ
+# 4. УМНЫЙ ГЕНЕРАТОР РЕЧИ ПО НЕСКОЛЬКИМ ФАКТАМ ТЕМЫ
 def build_trigram_model(source_texts=None):
     if source_texts is not None:
         raw_texts = source_texts
@@ -170,23 +181,9 @@ def build_trigram_model(source_texts=None):
 
     return trigrams, start_pairs
 
-def generate_reply(user_text="", topic_facts=None, max_length=45):
-    trigrams, start_pairs = build_trigram_model(source_texts=topic_facts)
-    if not start_pairs:
-        return topic_facts[0] if topic_facts else "Мне пока не хватает слов для ответа."
-
-    bigrams = {}
-    for (w1, w2), next_words in trigrams.items():
-        bigrams.setdefault(w1, []).append(w2)
-        for nw in next_words:
-            if nw != "<END>":
-                bigrams.setdefault(w2, []).append(nw)
-
-    tokens = clean_words(user_text)
-    meaningful = [w for w in tokens if w not in STOP_WORDS]
-    target_words = meaningful if meaningful else tokens
-
-    matching_starts = [p for p in start_pairs if p[0] in target_words or p[1] in target_words]
+def generate_single_sentence(trigrams, start_pairs, bigrams, target_words, used_starts, max_length=45):
+    available_starts = [p for p in start_pairs if p not in used_starts] or start_pairs
+    matching_starts = [p for p in available_starts if p[0] in target_words or p[1] in target_words]
     matching_pairs = [p for p in trigrams.keys() if p[0] in target_words]
 
     if matching_starts:
@@ -194,12 +191,12 @@ def generate_reply(user_text="", topic_facts=None, max_length=45):
     elif matching_pairs:
         current_pair = random.choice(matching_pairs)
     else:
-        current_pair = random.choice(start_pairs)
+        current_pair = random.choice(available_starts)
 
+    used_starts.add(current_pair)
     result = [current_pair[0], current_pair[1]]
 
     for _ in range(max_length - 2):
-        # Делаем творческий прыжок только на смысловых словах (не на предлогах и союзах)
         if random.random() < 0.25 and current_pair[1] not in STOP_WORDS and current_pair[1] in bigrams:
             next_word = random.choice(bigrams[current_pair[1]])
         else:
@@ -218,11 +215,36 @@ def generate_reply(user_text="", topic_facts=None, max_length=45):
         else:
             paraphrased.append(w)
 
-    sentence = " ".join(paraphrased).capitalize()
-    return sentence + "."
+    formatted = [PROPER_NAMES.get(w, w) for w in paraphrased]
+    sentence = " ".join(formatted)
+    return sentence[0].upper() + sentence[1:] + "."
 
+def generate_reply(user_text="", topic_facts=None, sentences_count=1):
+    trigrams, start_pairs = build_trigram_model(source_texts=topic_facts)
+    if not start_pairs:
+        return topic_facts[0] if topic_facts else "Мне пока не хватает слов для ответа."
 
-# 5. РАБОТА С ПАМЯТЬЮ И ТОЧНЫМ ПОИСКОМ
+    bigrams = {}
+    for (w1, w2), next_words in trigrams.items():
+        bigrams.setdefault(w1, []).append(w2)
+        for nw in next_words:
+            if nw != "<END>":
+                bigrams.setdefault(w2, []).append(nw)
+
+    tokens = clean_words(user_text)
+    meaningful = [w for w in tokens if w not in STOP_WORDS]
+    target_words = meaningful if meaningful else tokens
+
+    used_starts = set()
+    reply_parts = []
+    for _ in range(sentences_count):
+        sent = generate_single_sentence(trigrams, start_pairs, bigrams, target_words, used_starts)
+        if sent not in reply_parts:
+            reply_parts.append(sent)
+
+    return " ".join(reply_parts)
+
+# 5. РАБОТА С ПАМЯТЬЮ И ПОИСКОМ
 def save_fact(filepath, fact):
     existing = []
     if os.path.exists(filepath):
@@ -234,6 +256,16 @@ def save_fact(filepath, fact):
         return True
     return False
 
+def remove_fact(filepath, fact):
+    if not os.path.exists(filepath):
+        return
+    with open(filepath, "r", encoding="utf-8") as f:
+        lines = [line.strip() for line in f.readlines()]
+    new_lines = [line for line in lines if line != fact]
+    with open(filepath, "w", encoding="utf-8") as f:
+        for line in new_lines:
+            f.write(line + "\n")
+
 def search_all_memories(question):
     memories = []
     for path, tag in [(private_file, "Личное"), (public_file, "База знаний")]:
@@ -243,31 +275,36 @@ def search_all_memories(question):
                     if line.strip():
                         memories.append((line.strip(), tag))
     if not memories:
-        return None, None
+        return [], None
 
     q_words = set(clean_words(question)) - STOP_WORDS
     if not q_words:
-        return memories[-1]
+        last_mem, last_tag = memories[-1]
+        return [last_mem], last_tag
 
-    best_match, best_tag, max_overlap = None, None, 0
+    scored_matches = []
     for mem, tag in memories:
         m_words = set(clean_words(mem))
         overlap = 0
         for qw in q_words:
-            # Точное совпадение (работает даже для коротких слов вроде c#, c++, ос)
             if qw in m_words:
                 overlap += 2
             else:
-                # Совпадение по корню для длинных слов
                 for mw in m_words:
                     if len(qw) >= 4 and len(mw) >= 4 and qw[:4] == mw[:4]:
                         overlap += 1
-        
-        if overlap > max_overlap:
-            max_overlap = overlap
-            best_match, best_tag = mem, tag
+        if overlap > 0:
+            scored_matches.append((overlap, mem, tag))
 
-    return best_match, best_tag
+    if not scored_matches:
+        return [], None
+
+    scored_matches.sort(key=lambda x: x[0], reverse=True)
+    top_matches = scored_matches[:3]
+    matched_texts = [item[1] for item in top_matches]
+    main_tag = top_matches[0][2]
+
+    return matched_texts, main_tag
 
 def is_question(text):
     q_starters = ("что", "какой", "какую", "какие", "как", "где", "кто", "расскажи", "напомни", "помнишь", "у кого", "ты знаешь")
@@ -279,9 +316,18 @@ def learn_and_classify(text, chosen_class):
         if w not in word_list:
             word_list.append(w)
     word_list.sort()
-    training_data.append((text.lower(), chosen_class))
+    lower_t = text.lower()
+    updated = False
+    for i, (t, _) in enumerate(training_data):
+        if t == lower_t:
+            training_data[i] = (lower_t, chosen_class)
+            updated = True
+            break
+    if not updated:
+        training_data.append((lower_t, chosen_class))
+
     print("   Перестраиваю нейроны...")
-    w1, w2 = train_network(epochs=3000)
+    w1, w2 = train_network(epochs=3500)
     return w1, w2
 
 def process_and_reply(text, best_class, confidence, learned_now=False):
@@ -289,22 +335,24 @@ def process_and_reply(text, best_class, confidence, learned_now=False):
     
     if best_class == 0:
         mem_note = "Болтовня"
-        reply = generate_reply(user_text=text)
+        reply = generate_reply(user_text=text, sentences_count=1)
     elif best_class == 1:
         saved = save_fact(private_file, text)
         mem_note = "Личное: сохранил" if saved else "Личное: уже помню"
-        reply = generate_reply(user_text=text, topic_facts=[text])
+        reply = generate_reply(user_text=text, topic_facts=[text], sentences_count=1)
     elif best_class == 2:
         saved = save_fact(public_file, text)
         mem_note = "База: сохранил" if saved else "База: уже помню"
-        reply = generate_reply(user_text=text, topic_facts=[text])
+        reply = generate_reply(user_text=text, topic_facts=[text], sentences_count=1)
 
     print(f"[{mem_note} | {status}] -> ИИ: {reply}\n")
 
 # 6. ГЛАВНЫЙ ЦИКЛ ОБЩЕНИЯ
-waiting_for_explanation = False  # Флаг режима авто-обучения на вопросе
+waiting_for_explanation = False
+last_phrase = None
+last_class = None
 
-print("--- ИИ готов! Команды: 'память', 'выход' ---")
+print("--- ИИ готов! Команды: 'память', '/исправь', 'выход' ---")
 while True:
     user_input = input("Ты: ").strip()
     if not user_input:
@@ -320,24 +368,49 @@ while True:
         print()
         continue
 
-    # Если перед этим ИИ признался, что не знает ответа, он ждет твоего объяснения
+    if user_input.lower() in ("/исправь", "исправь"):
+        if not last_phrase:
+            print("-> ИИ: Пока нечего исправлять (сначала напиши фразу в этом сеансе).\n")
+            continue
+        print(f"   Исправляем фразу: «{last_phrase}»")
+        choice = input("   Куда её отнести? (0 = болтовня, 1 = личное, 2 = база знаний): ").strip()
+        if choice in ("0", "1", "2"):
+            new_class = int(choice)
+            if last_class == 1:
+                remove_fact(private_file, last_phrase)
+            elif last_class == 2:
+                remove_fact(public_file, last_phrase)
+
+            weights_input_hidden, weights_hidden_output = learn_and_classify(last_phrase, new_class)
+            last_class = new_class
+            process_and_reply(last_phrase, new_class, 1.0, learned_now=True)
+        else:
+            print("   Отменено.\n")
+        continue
+
+    # Защита от сохранения неизвестных системных команд со слэшем
+    if user_input.startswith("/"):
+        print("-> ИИ: Неизвестная команда. Доступны: 'память', '/исправь', 'выход'.\n")
+        continue
+
     if waiting_for_explanation and not is_question(user_input):
         waiting_for_explanation = False
         personal_pronouns = {"я", "меня", "мне", "мой", "моя", "моё", "мои", "мы", "наш"}
         auto_class = 1 if (set(clean_words(user_input)) & personal_pronouns) else 2
         weights_input_hidden, weights_hidden_output = learn_and_classify(user_input, auto_class)
+        last_phrase, last_class = user_input, auto_class
         process_and_reply(user_input, auto_class, 1.0, learned_now=True)
         continue
 
     waiting_for_explanation = False
 
     if is_question(user_input):
-        answer, tag = search_all_memories(user_input)
-        if answer:
-            own_words = generate_reply(user_text=user_input, topic_facts=[answer])
+        matched_facts, tag = search_all_memories(user_input)
+        if matched_facts:
+            num_sentences = min(2, len(matched_facts))
+            own_words = generate_reply(user_text=user_input, topic_facts=matched_facts, sentences_count=num_sentences)
             print(f"-> ИИ ({tag}): {own_words}\n")
         else:
-            # Честный отказ + включение авто-обучения на следующую фразу!
             print("-> ИИ: Я пока не знаю об этом. Объясни мне, и я запомню!\n")
             waiting_for_explanation = True
         continue
@@ -359,8 +432,10 @@ while True:
         if choice in ("0", "1", "2"):
             chosen_class = int(choice)
             weights_input_hidden, weights_hidden_output = learn_and_classify(user_input, chosen_class)
+            last_phrase, last_class = user_input, chosen_class
             process_and_reply(user_input, chosen_class, 1.0, learned_now=True)
         else:
             print(f"-> ИИ: {generate_reply(user_text=user_input)}\n")
     else:
+        last_phrase, last_class = user_input, best_class
         process_and_reply(user_input, best_class, confidence)
