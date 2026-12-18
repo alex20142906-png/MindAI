@@ -222,3 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 data/private_memory.txt
+data/chat_history.json
+build/
+dist/
+*.spec

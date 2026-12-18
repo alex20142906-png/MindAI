@@ -3,6 +3,7 @@ import os
 import re
 import json
 import random
+from datetime import datetime
 
 # 1. НАЧАЛЬНЫЙ НАБОР ФРАЗ ДЛЯ ОБУЧЕНИЯ НЕЙРОСЕТИ-КЛАССИФИКАТОРА
 default_training_data = [
@@ -31,13 +32,30 @@ STOP_WORDS = {
     "что", "какой", "какую", "какие", "как", "где", "расскажи",
     "напомни", "про", "о", "об", "такое", "у", "или", "нет", "да",
     "это", "и", "в", "на", "с", "а", "но", "не", "знаешь", "привет", "здравствуй",
-    "кем", "чем", "кого", "чего", "кому", "чему"
+    "кем", "чем", "кого", "чего", "кому", "чему", "зачем", "почему", "ещё", "еще", "подробнее"
 }
 
 PRONOUNS = {
     "я", "меня", "мне", "мной", "мой", "моя", "моё", "мое", "мои",
     "ты", "тебя", "тебе", "тобой", "твой", "твоя", "твоё", "твое", "твои",
-    "мы", "вы", "наш", "ваш"
+    "мы", "вы", "наш", "ваш", "он", "она", "оно", "они", "его", "её", "ее", "их", "ним", "ней", "ними"
+}
+
+CONCEPT_GROUPS = {
+    "обуч": "learn_concept",
+    "учит": "learn_concept",
+    "учиш": "learn_concept",
+    "дела": "make_concept",
+    "созд": "make_concept",
+    "разр": "make_concept",
+    "пише": "make_concept",
+    "пишу": "make_concept",
+    "зову": "name_concept",
+    "имя": "name_concept",
+    "нуже": "use_concept",
+    "нужн": "use_concept",
+    "испо": "use_concept",
+    "прим": "use_concept"
 }
 
 SYNONYMS = {
@@ -134,17 +152,6 @@ SMALL_TALK = {
         "Спасибо! Стараюсь становиться умнее с каждым запуском."
     ]
 }
-CONCEPT_GROUPS = {
-    "обуч": "learn_concept",
-    "учит": "learn_concept",
-    "учиш": "learn_concept",
-    "дела": "make_concept",
-    "созд": "make_concept",
-    "разр": "make_concept",
-    "пише": "make_concept",
-    "зову": "name_concept",
-    "имя": "name_concept"
-}
 
 def clean_words(text):
     raw_tokens = re.findall(r'\.?[а-яёa-z0-9#+]+(?:[-.][а-яёa-z0-9#+]+)*', text.lower())
@@ -171,7 +178,6 @@ def split_sentences(text):
     return [p.strip() for p in parts if p.strip()]
 
 def split_into_clauses(text):
-    """Разбивает длинные предложения на независимые смысловые части (по ';', ', и ', ', а ', ', но ')."""
     clauses = []
     for sent in split_sentences(text):
         sub_parts = re.split(r';\s*|,\s+(?:и|а|но|однако|зато)\s+', sent, flags=re.IGNORECASE)
@@ -180,34 +186,45 @@ def split_into_clauses(text):
                 clauses.append(part.strip())
     return clauses
 
-def extract_relevant_clauses(facts, question):
-    """Вырезает из найденных фактов только те смысловые части, которые отвечают на вопрос."""
+def extract_relevant_clauses(facts, question, already_shown=None):
+    already_shown = already_shown or set()
     raw_q = clean_words(question)
     q_words = [w for w in raw_q if w not in STOP_WORDS and w not in PRONOUNS and w != "кто"]
     q_stems = {normalize_stem(w) for w in q_words}
+
+    # Если у главного найденного факта (facts[0]) ещё остались нерассказанные части — берем строго их!
+    if facts:
+        primary_clauses = split_into_clauses(facts[0])
+        fresh_primary = [c for c in primary_clauses if c not in already_shown]
+        if fresh_primary and already_shown:
+            return fresh_primary
 
     all_clauses = []
     for fact in facts:
         all_clauses.extend(split_into_clauses(fact))
 
-    # Если спросили "Кто ты?" или "Кто я?", берем только части-определения (с тире или словом "это")
+
+    fresh_clauses = [c for c in all_clauses if c not in already_shown]
+    pool = fresh_clauses if fresh_clauses else all_clauses
+
     if "кто" in raw_q and not q_stems:
-        defs = [c for c in all_clauses if "—" in c or " - " in c or "это" in clean_words(c)]
-        return defs[:1] if defs else all_clauses[:1]
+        defs = [c for c in pool if "—" in c or " - " in c or "это" in clean_words(c)]
+        return defs[:1] if defs else pool[:1]
 
     if not q_stems:
-        return all_clauses
+        return pool
 
     relevant = []
-    for clause in all_clauses:
+    for clause in pool:
         c_stems = {normalize_stem(w) for w in clean_words(clause) if w not in STOP_WORDS}
         if q_stems & c_stems:
             relevant.append(clause)
 
-    return relevant if relevant else all_clauses
+    # Если среди свежих предложений не нашлось повтора слова темы (потому что там местоимение "Он"), берем свежие!
+    if not relevant and fresh_clauses:
+        return fresh_clauses
 
-
-    return relevant if relevant else all_clauses
+    return relevant if relevant else pool
 
 def build_case_map(raw_texts):
     case_map = dict(PROPER_NAMES)
@@ -229,8 +246,34 @@ brain_file = os.path.join(data_dir, "brain.npz")
 vocab_file = os.path.join(data_dir, "vocab.json")
 private_file = os.path.join(data_dir, "private_memory.txt")
 public_file = os.path.join(data_dir, "knowledge.txt")
+history_file = os.path.join(data_dir, "chat_history.json") # Эпизодическая память диалогов
 
-# 2. ЗАГРУЗКА СЛОВАРЯ И ОБУЧАЮЩЕЙ БАЗЫ
+# 2. ЭПИЗОДИЧЕСКАЯ ПАМЯТЬ ДИАЛОГОВ (ЖУРНАЛ БЕСЕД)
+def load_chat_history():
+    if os.path.exists(history_file):
+        try:
+            with open(history_file, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+    return []
+
+def append_chat_history(user_msg, ai_msg, topic_words=None):
+    history = load_chat_history()
+    entry = {
+        "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "user": user_msg,
+        "ai": ai_msg,
+        "topic": topic_words or []
+    }
+    history.append(entry)
+    # Храним последние 300 реплик, чтобы файл оставался быстрым
+    if len(history) > 300:
+        history = history[-300:]
+    with open(history_file, "w", encoding="utf-8") as f:
+        json.dump(history, f, ensure_ascii=False, indent=2)
+
+# 3. ЗАГРУЗКА СЛОВАРЯ И ОБУЧАЮЩЕЙ БАЗЫ
 if os.path.exists(vocab_file):
     with open(vocab_file, "r", encoding="utf-8") as f:
         saved_vocab = json.load(f)
@@ -259,7 +302,7 @@ def label_to_onehot(label):
     vec[label] = 1
     return vec
 
-# 3. НЕЙРОСЕТЬ-КЛАССИФИКАТОР С НУЛЯ
+# 4. НЕЙРОСЕТЬ-КЛАССИФИКАТОР С НУЛЯ
 def sigmoid(x):
     return 1 / (1 + np.exp(-x))
 
@@ -310,7 +353,7 @@ else:
     weights_input_hidden, weights_hidden_output = train_network()
     print("Обучение завершено!\n")
 
-# 4. ГЕНЕРАТОР РЕЧИ НА ТРИГРАММАХ БЕЗ ПОВТОРОВ И ЛИШНЕЙ ВОДЫ
+# 5. ГЕНЕРАТОР РЕЧИ НА ТРИГРАММАХ
 def build_trigram_model(source_texts=None):
     if source_texts is not None:
         raw_texts = source_texts
@@ -326,7 +369,6 @@ def build_trigram_model(source_texts=None):
     case_map = build_case_map(raw_texts)
 
     for raw in raw_texts:
-        # Используем смысловые части предложений, чтобы фразы не были громоздкими
         for clause in split_into_clauses(raw):
             tokens = tokenize_for_speech(clause)
             if len(tokens) < 2:
@@ -350,7 +392,6 @@ def apply_perspective(tokens, perspective):
 
 def generate_single_sentence(trigrams, start_pairs, bigrams, case_map, target_stems, used_starts, perspective=None, max_length=40):
     available_starts = [p for p in start_pairs if p not in used_starts] or start_pairs
-    # Ищем начало фразы, совпадающее по основе слова с вопросом
     matching_starts = [
         p for p in available_starts
         if normalize_stem(p[0]) in target_stems or normalize_stem(p[1]) in target_stems
@@ -368,7 +409,7 @@ def generate_single_sentence(trigrams, start_pairs, bigrams, case_map, target_st
         current_pair = random.choice(available_starts)
 
     used_starts.add(current_pair)
-    visited_pairs = {current_pair} # Защита от зацикливания внутри предложения!
+    visited_pairs = {current_pair}
     result = [current_pair[0], current_pair[1]]
 
     for _ in range(max_length - 2):
@@ -383,7 +424,6 @@ def generate_single_sentence(trigrams, start_pairs, bigrams, case_map, target_st
             break
 
         next_pair = (current_pair[1], next_word)
-        # Если генератор пытается пойти по второму кругу — останавливаем фразу
         if next_pair in visited_pairs:
             break
 
@@ -408,42 +448,47 @@ def generate_single_sentence(trigrams, start_pairs, bigrams, case_map, target_st
     sentence = re.sub(r'\s+,', ',', sentence)
     return sentence[0].upper() + sentence[1:] + "."
 
-def generate_reply(user_text="", topic_facts=None, sentences_count=1, perspective=None, filter_clauses=False):
-    # Если отвечаем на вопрос, вырезаем из фактов только нужные куски по теме
+def generate_reply(user_text="", topic_facts=None, sentences_count=1, perspective=None, filter_clauses=False, already_shown=None):
     if topic_facts is not None and filter_clauses:
-        source = extract_relevant_clauses(topic_facts, user_text)
+        source = extract_relevant_clauses(topic_facts, user_text, already_shown=already_shown)
     else:
         source = topic_facts
 
-    trigrams, start_pairs, case_map = build_trigram_model(source_texts=source)
-    if not start_pairs:
-        if source:
-            tokens = apply_perspective(tokenize_for_speech(source[0]), perspective)
-            sent = " ".join(case_map.get(w, w) for w in tokens)
-            return sent[0].upper() + sent[1:] + "."
+    if not source:
         return "Мне пока не хватает слов для ответа."
-
-    bigrams = {}
-    for (w1, w2), next_words in trigrams.items():
-        bigrams.setdefault(w1, []).append(w2)
-        for nw in next_words:
-            if nw != "<END>":
-                bigrams.setdefault(w2, []).append(nw)
 
     tokens = clean_words(user_text)
     meaningful = [w for w in tokens if w not in STOP_WORDS]
     target_stems = {normalize_stem(w) for w in (meaningful if meaningful else tokens)}
 
-    used_starts = set()
     reply_parts = []
-    for _ in range(sentences_count):
-        sent = generate_single_sentence(trigrams, start_pairs, bigrams, case_map, target_stems, used_starts, perspective=perspective)
+    # Идем по отобранным свежим кускам по очереди и сразу помечаем каждый как озвученный!
+    for i in range(min(sentences_count, len(source))):
+        chunk = source[i]
+        if already_shown is not None:
+            already_shown.add(chunk)
+
+        trigrams, start_pairs, case_map = build_trigram_model(source_texts=[chunk])
+        if not start_pairs:
+            t_list = apply_perspective(tokenize_for_speech(chunk), perspective)
+            sent = " ".join(case_map.get(w, w) for w in t_list)
+            sent = sent[0].upper() + sent[1:] + "."
+        else:
+            bigrams = {}
+            for (w1, w2), next_words in trigrams.items():
+                bigrams.setdefault(w1, []).append(w2)
+                for nw in next_words:
+                    if nw != "<END>":
+                        bigrams.setdefault(w2, []).append(nw)
+            sent = generate_single_sentence(trigrams, start_pairs, bigrams, case_map, target_stems, set(), perspective=perspective)
+
         if sent not in reply_parts:
             reply_parts.append(sent)
 
     return " ".join(reply_parts)
 
-# 5. МАТЕМАТИЧЕСКИЙ ПОИСК ПО СМЫСЛУ (TF-IDF НА ЧИСТОМ NUMPY)
+
+# 6. МАТЕМАТИЧЕСКИЙ ПОИСК ПО ПАМЯТИ И ИСТОРИИ РАЗГОВОРОВ (TF-IDF)
 def save_fact(filepath, fact):
     existing = []
     if os.path.exists(filepath):
@@ -465,7 +510,31 @@ def remove_fact(filepath, fact):
         for line in new_lines:
             f.write(line + "\n")
 
-def search_all_memories_tfidf(question):
+def search_chat_history_meta(question):
+    """Отвечает на вопросы о самом ходе беседы ('О чём мы говорили?', 'Что я спрашивал?')."""
+    q_lower = question.lower()
+    meta_triggers = ("о чём мы", "о чем мы", "мы говорили", "мы общались", "в прошлый раз", "ранее говорил", "что я спрашивал", "что ты отвечал")
+    if not any(t in q_lower for t in meta_triggers):
+        return None
+
+    history = load_chat_history()
+    if not history:
+        return "Мы ещё не общались раньше, это наш первый диалог!"
+
+    # Берем последние несколько реплик из истории
+    recent = history[-4:]
+    topics = []
+    for item in recent:
+        if item.get("topic"):
+            topics.extend(item["topic"])
+    unique_topics = list(dict.fromkeys(topics))[:5]
+
+    last_item = history[-1]
+    if unique_topics:
+        return f"Недавно ({last_item['time']}) мы обсуждали темы: {', '.join(unique_topics)}. Последнее, о чём ты говорил: «{last_item['user']}»."
+    return f"В прошлый раз ({last_item['time']}) ты писал: «{last_item['user']}», а я ответил: «{last_item['ai']}»."
+
+def search_all_memories_tfidf(question, required_topic_words=None):
     memories = []
     for path, tag in [(private_file, "Личное"), (public_file, "База знаний")]:
         if os.path.exists(path):
@@ -473,6 +542,14 @@ def search_all_memories_tfidf(question):
                 for line in f:
                     if line.strip():
                         memories.append((line.strip(), tag))
+
+    # Также подключаем прошлые реплики пользователя из истории диалогов как запасной источник памяти
+    for entry in load_chat_history()[-50:]:
+        u_text = entry.get("user", "").strip()
+        if u_text and not is_question(u_text) and len(clean_words(u_text)) >= 3:
+            if not any(u_text == m[0] for m in memories):
+                memories.append((u_text, "Из диалога"))
+
     if not memories:
         return [], None
 
@@ -493,6 +570,7 @@ def search_all_memories_tfidf(question):
         return [], None
 
     query_stems = [normalize_stem(w) for w in active_query_tokens]
+    req_stems = {normalize_stem(w) for w in required_topic_words} if required_topic_words else set()
 
     doc_stems_list = []
     for mem, _ in memories:
@@ -523,6 +601,10 @@ def search_all_memories_tfidf(question):
         if not doc_stems:
             continue
 
+        # В режиме контекста требуем обязательного присутствия слова из текущей темы
+        if req_stems and not (req_stems & set(doc_stems)):
+            continue
+
         if not (set(query_stems) & set(doc_stems)):
             continue
 
@@ -538,6 +620,17 @@ def search_all_memories_tfidf(question):
                 cosine_sim += 0.25
             elif asks_about_ai and tag == "База знаний":
                 cosine_sim += 0.25
+            # Записи из диалога имеют чуть меньший приоритет, чем проверенные факты
+            if tag == "Из диалога":
+                cosine_sim *= 0.85
+                            # Бонус, если запись начинается прямо со слова вопроса ("Текст — это...")
+            mem_clean_words = clean_words(mem)
+            if mem_clean_words and mem_clean_words[0] in active_query_tokens:
+                cosine_sim += 0.50
+            # Бонус за точное совпадение формы слова ("текст" == "текст", а не "текста")
+            elif set(active_query_tokens) & set(mem_clean_words):
+                cosine_sim += 0.25
+
 
             if cosine_sim > 0.05:
                 scored_matches.append((cosine_sim, mem, tag))
@@ -555,10 +648,22 @@ def search_all_memories_tfidf(question):
 def is_question(text):
     q_starters = (
         "что", "какой", "какую", "какие", "как", "где", "кто", "кем", "чем", "кого", "чего",
-        "расскажи", "напомни", "помнишь", "у кого", "ты знаешь", "зачем", "почему"
+        "расскажи", "напомни", "помнишь", "у кого", "ты знаешь", "зачем", "почему", "а ", "о чём", "о чем",
+        "давай", "подробнее", "подробней", "детальнее", "продолжай"
     )
     clean_t = text.strip().lower()
-    return clean_t.endswith("?") or clean_t.startswith(q_starters)
+    tokens = set(clean_words(clean_t))
+    has_followup_word = bool(tokens & {"подробнее", "подробней", "детальнее", "продолжай"})
+    return clean_t.endswith("?") or clean_t.startswith(q_starters) or has_followup_word
+
+
+def is_followup_question(text):
+    tokens = clean_words(text)
+    meaningful = [w for w in tokens if w not in STOP_WORDS and w not in PRONOUNS and w != "кто"]
+    followup_triggers = {"подробнее", "ещё", "еще", "дальше", "зачем", "почему", "подробней", "детальнее"}
+    has_trigger = bool(set(tokens) & followup_triggers)
+    has_reference_pronoun = bool(set(tokens) & {"он", "она", "оно", "они", "его", "её", "ее", "их", "ним", "ней", "это"})
+    return (not meaningful) or (has_trigger and len(meaningful) <= 1) or (has_reference_pronoun and len(meaningful) <= 1)
 
 def learn_and_classify(text, chosen_class):
     for w in clean_words(text):
@@ -595,13 +700,24 @@ def process_and_reply(text, best_class, confidence, learned_now=False):
         reply = generate_reply(user_text=text, topic_facts=[text], sentences_count=1, perspective="to_ai")
 
     print(f"[{mem_note} | {status}] -> ИИ: {reply}\n")
+    return reply
 
-# 6. ГЛАВНЫЙ ЦИКЛ ОБЩЕНИЯ
+# 7. ГЛАВНЫЙ ЦИКЛ ОБЩЕНИЯ
 waiting_for_explanation = False
 last_phrase = None
 last_class = None
 
-print("--- ИИ (TF-IDF) готов! Команды: 'память', '/исправь', '/забудь', 'выход' ---")
+# Восстанавливаем тему из прошлого диалога при запуске!
+past_history = load_chat_history()
+context_topic_words = past_history[-1].get("topic", []) if past_history else []
+context_shown_clauses = set()
+
+if past_history:
+    last_time = past_history[-1].get("time", "")
+    topic_hint = f" (последняя тема: {', '.join(context_topic_words)})" if context_topic_words else ""
+    print(f"Вспомнил нашу прошлую беседу от {last_time}{topic_hint}.")
+
+print("--- ИИ готов! Команды: 'память', '/история', '/исправь', '/забудь', 'выход' ---")
 while True:
     user_input = input("Ты: ").strip()
     if not user_input:
@@ -626,6 +742,18 @@ while True:
         print()
         continue
 
+    if user_input.lower() in ("/история", "история"):
+        hist = load_chat_history()
+        print("\n--- [ИСТОРИЯ ПОСЛЕДНИХ ДИАЛОГОВ] ---")
+        if not hist:
+            print("История пока пуста.")
+        else:
+            for item in hist[-10:]:
+                print(f"[{item['time']}] Ты: {item['user']}")
+                print(f"                 ИИ: {item['ai']}")
+        print()
+        continue
+
     if user_input.lower() in ("/исправь", "исправь"):
         if not last_phrase:
             print("-> ИИ: Пока нечего исправлять (сначала напиши фразу в этом сеансе).\n")
@@ -641,7 +769,8 @@ while True:
 
             weights_input_hidden, weights_hidden_output = learn_and_classify(last_phrase, new_class)
             last_class = new_class
-            process_and_reply(last_phrase, new_class, 1.0, learned_now=True)
+            ai_reply = process_and_reply(last_phrase, new_class, 1.0, learned_now=True)
+            append_chat_history(f"/исправь -> {last_phrase}", ai_reply, context_topic_words)
         else:
             print("   Отменено.\n")
         continue
@@ -665,13 +794,15 @@ while True:
         if del_choice.isdigit() and 1 <= int(del_choice) <= len(all_entries):
             target_path, target_tag, target_text = all_entries[int(del_choice) - 1]
             remove_fact(target_path, target_text)
+            context_topic_words = []
+            context_shown_clauses.clear()
             print(f"-> ИИ: Удалил из раздела «{target_tag}»: «{target_text}»\n")
         else:
             print("   Отменено.\n")
         continue
 
     if user_input.startswith("/"):
-        print("-> ИИ: Неизвестная команда. Доступны: 'память', '/исправь', '/забудь', 'выход'.\n")
+        print("-> ИИ: Неизвестная команда. Доступны: 'память', '/история', '/исправь', '/забудь', 'выход'.\n")
         continue
 
     sentences = split_sentences(user_input)
@@ -686,13 +817,17 @@ while True:
 
     user_tokens = set(clean_words(effective_input))
     small_talk_match = user_tokens & set(SMALL_TALK.keys())
-    if small_talk_match and len(user_tokens) <= 4 and not is_question(effective_input):
+    if small_talk_match and len(user_tokens) <= 4:
         key = random.choice(list(small_talk_match))
-        print(f"-> ИИ: {random.choice(SMALL_TALK[key])}\n")
+        reply_text = f"{greeting_prefix}{random.choice(SMALL_TALK[key])}"
+        print(f"-> ИИ: {reply_text}\n")
+        append_chat_history(user_input, reply_text, context_topic_words)
         continue
 
     if not greeting_prefix and (user_tokens & {"привет", "здравствуй"}) and len(user_tokens) <= 2:
-        print(f"-> ИИ: {random.choice(SMALL_TALK['привет'])}\n")
+        reply_text = random.choice(SMALL_TALK['привет'])
+        print(f"-> ИИ: {reply_text}\n")
+        append_chat_history(user_input, reply_text, context_topic_words)
         continue
 
     if waiting_for_explanation and not is_question(effective_input):
@@ -701,30 +836,74 @@ while True:
         auto_class = 1 if (user_tokens & personal_pronouns) else 2
         weights_input_hidden, weights_hidden_output = learn_and_classify(effective_input, auto_class)
         last_phrase, last_class = effective_input, auto_class
-        process_and_reply(effective_input, auto_class, 1.0, learned_now=True)
+        context_topic_words = [w for w in clean_words(effective_input) if w not in STOP_WORDS and w not in PRONOUNS]
+        context_shown_clauses.clear()
+        ai_reply = process_and_reply(effective_input, auto_class, 1.0, learned_now=True)
+        append_chat_history(user_input, ai_reply, context_topic_words)
         continue
 
     waiting_for_explanation = False
 
     if is_question(effective_input):
-        matched_facts, tag = search_all_memories_tfidf(effective_input)
+        # 1. Проверяем, не спрашивает ли пользователь о самой истории диалога ("О чём мы говорили?")
+        meta_answer = search_chat_history_meta(effective_input)
+        if meta_answer:
+            print(f"-> ИИ [История]: {greeting_prefix}{meta_answer}\n")
+            append_chat_history(user_input, meta_answer, context_topic_words)
+            continue
+
+        query_for_search = effective_input
+        using_context = False
+
+        if context_topic_words and is_followup_question(effective_input):
+            query_for_search = effective_input + " " + " ".join(context_topic_words)
+            using_context = True
+        else:
+            new_topic = [w for w in clean_words(effective_input) if w not in STOP_WORDS and w not in PRONOUNS and w != "кто"]
+            if new_topic:
+                context_topic_words = new_topic
+                context_shown_clauses.clear()
+
+        matched_facts, tag = search_all_memories_tfidf(
+            query_for_search,
+            required_topic_words=context_topic_words if using_context else None
+        )
         if matched_facts:
-            # Считаем, сколько релевантных смысловых частей нашлось
-            relevant_clauses = extract_relevant_clauses(matched_facts, effective_input)
-            num_sentences = min(2, len(relevant_clauses))
+            for mf in matched_facts[:1]:
+                fact_keywords = [w for w in clean_words(mf) if w not in STOP_WORDS and w not in PRONOUNS]
+                if fact_keywords and not context_topic_words:
+                    context_topic_words = fact_keywords[:4]
+
+            relevant_clauses = extract_relevant_clauses(
+                matched_facts,
+                query_for_search,
+                already_shown=context_shown_clauses if using_context else None
+            )
+            num_sentences = min(2, len(relevant_clauses)) if using_context else 1
             persp = "to_user" if tag == "Личное" else "to_ai"
             own_words = generate_reply(
-                user_text=effective_input,
+                user_text=query_for_search,
                 topic_facts=matched_facts,
                 sentences_count=num_sentences,
                 perspective=persp,
-                filter_clauses=True
+                filter_clauses=True,
+                already_shown=context_shown_clauses
             )
-            print(f"-> ИИ ({tag}): {greeting_prefix}{own_words}\n")
+            ctx_badge = " [контекст]" if using_context else ""
+            full_reply = f"{greeting_prefix}{own_words}"
+            print(f"-> ИИ ({tag}{ctx_badge}): {full_reply}\n")
+            append_chat_history(user_input, full_reply, context_topic_words)
         else:
-            print(f"-> ИИ: {greeting_prefix}Я пока не знаю об этом. Объясни мне, и я запомню!\n")
+            full_reply = f"{greeting_prefix}Я пока не знаю об этом. Объясни мне, и я запомню!"
+            print(f"-> ИИ: {full_reply}\n")
             waiting_for_explanation = True
+            append_chat_history(user_input, full_reply, context_topic_words)
         continue
+
+    new_statement_topic = [w for w in clean_words(effective_input) if w not in STOP_WORDS and w not in PRONOUNS]
+    if new_statement_topic:
+        context_topic_words = new_statement_topic[:5]
+        context_shown_clauses.clear()
 
     vec = text_to_vector(effective_input).reshape(1, -1)
     hidden = sigmoid(np.dot(vec, weights_input_hidden))
@@ -744,9 +923,13 @@ while True:
             chosen_class = int(choice)
             weights_input_hidden, weights_hidden_output = learn_and_classify(effective_input, chosen_class)
             last_phrase, last_class = effective_input, chosen_class
-            process_and_reply(effective_input, chosen_class, 1.0, learned_now=True)
+            ai_reply = process_and_reply(effective_input, chosen_class, 1.0, learned_now=True)
+            append_chat_history(user_input, ai_reply, context_topic_words)
         else:
-            print(f"-> ИИ: {greeting_prefix}{generate_reply(user_text=effective_input, perspective='to_ai')}\n")
+            ai_reply = f"{greeting_prefix}{generate_reply(user_text=effective_input, perspective='to_ai')}"
+            print(f"-> ИИ: {ai_reply}\n")
+            append_chat_history(user_input, ai_reply, context_topic_words)
     else:
         last_phrase, last_class = effective_input, best_class
-        process_and_reply(effective_input, best_class, confidence)
+        ai_reply = process_and_reply(effective_input, best_class, confidence)
+        append_chat_history(user_input, ai_reply, context_topic_words)
