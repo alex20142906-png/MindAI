@@ -2,6 +2,7 @@ import numpy as np
 import os
 import re
 import json
+import random
 
 # 1. НАЧАЛЬНЫЙ НАБОР ФРАЗ ДЛЯ ОБУЧЕНИЯ
 default_training_data = [
@@ -26,8 +27,29 @@ default_training_data = [
     ("научный факт о космосе", 2)
 ]
 
+STOP_WORDS = {
+    "что", "какой", "какую", "какие", "как", "где", "кто", "расскажи",
+    "напомни", "про", "о", "об", "я", "мой", "моя", "моё", "мои", "такое",
+    "у", "или", "нет", "да", "это", "и", "в", "на", "с", "а", "но", "не", "знаешь"
+}
+
+SYNONYMS = {
+    "файл": ["документ", "объект данных"],
+    "данных": ["информации", "сведений"],
+    "информации": ["данных"],
+    "проще": ["короче", "иными словами"],
+    "большие": ["огромные", "крупные"],
+    "делаю": ["создаю", "разрабатываю"]
+}
+
 def clean_words(text):
-    return re.findall(r'[а-яёa-z0-9]+', text.lower())
+    # Теперь сохраняем символы # и +, чтобы ИИ понимал C#, C++ и т.д.
+    return re.findall(r'[а-яёa-z0-9#+]+', text.lower())
+
+def split_sentences(text):
+    # Разбиваем предложения по точкам, но не ломаем названия вроде .NET
+    parts = re.split(r'(?<!\s)[.!?]+(?:\s+|$)', text)
+    return [p.strip() for p in parts if p.strip()]
 
 # Пути к файлам
 base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,11 +57,11 @@ data_dir = os.path.join(base_dir, "data")
 os.makedirs(data_dir, exist_ok=True)
 
 brain_file = os.path.join(data_dir, "brain.npz")
-vocab_file = os.path.join(data_dir, "vocab.json")        # Словарь и примеры (в GitHub)
-private_file = os.path.join(data_dir, "private_memory.txt") # Только на ПК
-public_file = os.path.join(data_dir, "knowledge.txt")       # Для GitHub
+vocab_file = os.path.join(data_dir, "vocab.json")
+private_file = os.path.join(data_dir, "private_memory.txt")
+public_file = os.path.join(data_dir, "knowledge.txt")
 
-# 2. ЗАГРУЗКА ИЛИ СОЗДАНИЕ СЛОВАРЯ И ОБУЧАЮЩЕЙ БАЗЫ
+# 2. ЗАГРУЗКА СЛОВАРЯ И БАЗЫ
 if os.path.exists(vocab_file):
     with open(vocab_file, "r", encoding="utf-8") as f:
         saved_vocab = json.load(f)
@@ -68,7 +90,7 @@ def label_to_onehot(label):
     vec[label] = 1
     return vec
 
-# 3. МАТЕМАТИКА И ОБУЧЕНИЕ НЕЙРОСЕТИ
+# 3. НЕЙРОСЕТЬ-КЛАССИФИКАТОР
 def sigmoid(x):
     return 1 / (1 + np.exp(-x))
 
@@ -105,7 +127,6 @@ def train_network(epochs=4000):
     save_vocab()
     return w1, w2
 
-# Загружаем мозг или обучаем заново
 if os.path.exists(brain_file):
     data = np.load(brain_file)
     if data["w1"].shape[0] == len(word_list) and data["w2"].shape[1] == output_size:
@@ -120,7 +141,88 @@ else:
     weights_input_hidden, weights_hidden_output = train_network()
     print("Обучение завершено!\n")
 
-# 4. РАБОТА С ПАМЯТЬЮ
+# 4. УМНЫЙ ГЕНЕРАТОР РЕЧИ С ИЗОЛЯЦИЕЙ ТЕМЫ
+def build_trigram_model(source_texts=None):
+    if source_texts is not None:
+        raw_texts = source_texts
+    else:
+        raw_texts = [text for text, _ in training_data]
+        for path in (private_file, public_file):
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8") as f:
+                    raw_texts.extend([line.strip() for line in f if line.strip()])
+
+    trigrams = {}
+    start_pairs = []
+
+    for raw in raw_texts:
+        for sent in split_sentences(raw):
+            tokens = clean_words(sent)
+            if len(tokens) < 2:
+                continue
+            start_pairs.append((tokens[0], tokens[1]))
+            for i in range(len(tokens) - 2):
+                pair = (tokens[i], tokens[i + 1])
+                next_w = tokens[i + 2]
+                trigrams.setdefault(pair, []).append(next_w)
+            last_pair = (tokens[-2], tokens[-1])
+            trigrams.setdefault(last_pair, []).append("<END>")
+
+    return trigrams, start_pairs
+
+def generate_reply(user_text="", topic_facts=None, max_length=45):
+    trigrams, start_pairs = build_trigram_model(source_texts=topic_facts)
+    if not start_pairs:
+        return topic_facts[0] if topic_facts else "Мне пока не хватает слов для ответа."
+
+    bigrams = {}
+    for (w1, w2), next_words in trigrams.items():
+        bigrams.setdefault(w1, []).append(w2)
+        for nw in next_words:
+            if nw != "<END>":
+                bigrams.setdefault(w2, []).append(nw)
+
+    tokens = clean_words(user_text)
+    meaningful = [w for w in tokens if w not in STOP_WORDS]
+    target_words = meaningful if meaningful else tokens
+
+    matching_starts = [p for p in start_pairs if p[0] in target_words or p[1] in target_words]
+    matching_pairs = [p for p in trigrams.keys() if p[0] in target_words]
+
+    if matching_starts:
+        current_pair = random.choice(matching_starts)
+    elif matching_pairs:
+        current_pair = random.choice(matching_pairs)
+    else:
+        current_pair = random.choice(start_pairs)
+
+    result = [current_pair[0], current_pair[1]]
+
+    for _ in range(max_length - 2):
+        # Делаем творческий прыжок только на смысловых словах (не на предлогах и союзах)
+        if random.random() < 0.25 and current_pair[1] not in STOP_WORDS and current_pair[1] in bigrams:
+            next_word = random.choice(bigrams[current_pair[1]])
+        else:
+            next_options = trigrams.get(current_pair, ["<END>"])
+            next_word = random.choice(next_options)
+
+        if next_word == "<END>":
+            break
+        result.append(next_word)
+        current_pair = (current_pair[1], next_word)
+
+    paraphrased = []
+    for w in result:
+        if w in SYNONYMS and random.random() < 0.5:
+            paraphrased.append(random.choice(SYNONYMS[w]))
+        else:
+            paraphrased.append(w)
+
+    sentence = " ".join(paraphrased).capitalize()
+    return sentence + "."
+
+
+# 5. РАБОТА С ПАМЯТЬЮ И ТОЧНЫМ ПОИСКОМ
 def save_fact(filepath, fact):
     existing = []
     if os.path.exists(filepath):
@@ -143,15 +245,24 @@ def search_all_memories(question):
     if not memories:
         return None, None
 
-    stop_words = {"что", "какой", "какую", "какие", "как", "где", "кто", "расскажи", "напомни", "про", "о", "об", "я", "мой", "моя", "мои", "такое", "у"}
-    q_words = set(clean_words(question)) - stop_words
+    q_words = set(clean_words(question)) - STOP_WORDS
     if not q_words:
         return memories[-1]
 
     best_match, best_tag, max_overlap = None, None, 0
     for mem, tag in memories:
         m_words = set(clean_words(mem))
-        overlap = sum(1 for qw in q_words for mw in m_words if len(qw) >= 3 and len(mw) >= 3 and qw[:4] == mw[:4])
+        overlap = 0
+        for qw in q_words:
+            # Точное совпадение (работает даже для коротких слов вроде c#, c++, ос)
+            if qw in m_words:
+                overlap += 2
+            else:
+                # Совпадение по корню для длинных слов
+                for mw in m_words:
+                    if len(qw) >= 4 and len(mw) >= 4 and qw[:4] == mw[:4]:
+                        overlap += 1
+        
         if overlap > max_overlap:
             max_overlap = overlap
             best_match, best_tag = mem, tag
@@ -159,26 +270,40 @@ def search_all_memories(question):
     return best_match, best_tag
 
 def is_question(text):
-    q_starters = ("что", "какой", "какую", "какие", "как", "где", "кто", "расскажи", "напомни", "помнишь", "у кого")
+    q_starters = ("что", "какой", "какую", "какие", "как", "где", "кто", "расскажи", "напомни", "помнишь", "у кого", "ты знаешь")
     clean_t = text.strip().lower()
     return clean_t.endswith("?") or clean_t.startswith(q_starters)
 
-def handle_classification(text, best_class, confidence, learned_now=False):
-    prefix = "[Выучил и понял]" if learned_now else f"[Уверенность: {confidence*100:.0f}%]"
-    if best_class == 0:
-        print(f"{prefix} -> ИИ: Понял, просто болтаем.\n")
-    elif best_class == 1:
-        if save_fact(private_file, text):
-            print(f"{prefix} -> ИИ: Записал в личную память (на GitHub не попадёт).\n")
-        else:
-            print("-> ИИ: Это уже есть в твоей личной памяти.\n")
-    elif best_class == 2:
-        if save_fact(public_file, text):
-            print(f"{prefix} -> ИИ: Сохранил в общую базу знаний (для GitHub)!\n")
-        else:
-            print("-> ИИ: Этот факт уже есть в общей базе.\n")
+def learn_and_classify(text, chosen_class):
+    for w in clean_words(text):
+        if w not in word_list:
+            word_list.append(w)
+    word_list.sort()
+    training_data.append((text.lower(), chosen_class))
+    print("   Перестраиваю нейроны...")
+    w1, w2 = train_network(epochs=3000)
+    return w1, w2
 
-# 5. ГЛАВНЫЙ ЦИКЛ ОБЩЕНИЯ
+def process_and_reply(text, best_class, confidence, learned_now=False):
+    status = "Выучил" if learned_now else f"{confidence*100:.0f}%"
+    
+    if best_class == 0:
+        mem_note = "Болтовня"
+        reply = generate_reply(user_text=text)
+    elif best_class == 1:
+        saved = save_fact(private_file, text)
+        mem_note = "Личное: сохранил" if saved else "Личное: уже помню"
+        reply = generate_reply(user_text=text, topic_facts=[text])
+    elif best_class == 2:
+        saved = save_fact(public_file, text)
+        mem_note = "База: сохранил" if saved else "База: уже помню"
+        reply = generate_reply(user_text=text, topic_facts=[text])
+
+    print(f"[{mem_note} | {status}] -> ИИ: {reply}\n")
+
+# 6. ГЛАВНЫЙ ЦИКЛ ОБЩЕНИЯ
+waiting_for_explanation = False  # Флаг режима авто-обучения на вопросе
+
 print("--- ИИ готов! Команды: 'память', 'выход' ---")
 while True:
     user_input = input("Ты: ").strip()
@@ -195,15 +320,28 @@ while True:
         print()
         continue
 
+    # Если перед этим ИИ признался, что не знает ответа, он ждет твоего объяснения
+    if waiting_for_explanation and not is_question(user_input):
+        waiting_for_explanation = False
+        personal_pronouns = {"я", "меня", "мне", "мой", "моя", "моё", "мои", "мы", "наш"}
+        auto_class = 1 if (set(clean_words(user_input)) & personal_pronouns) else 2
+        weights_input_hidden, weights_hidden_output = learn_and_classify(user_input, auto_class)
+        process_and_reply(user_input, auto_class, 1.0, learned_now=True)
+        continue
+
+    waiting_for_explanation = False
+
     if is_question(user_input):
         answer, tag = search_all_memories(user_input)
         if answer:
-            print(f"-> ИИ [{tag}]: {answer}\n")
+            own_words = generate_reply(user_text=user_input, topic_facts=[answer])
+            print(f"-> ИИ ({tag}): {own_words}\n")
         else:
-            print("-> ИИ: Я пока ничего об этом не знаю.\n")
+            # Честный отказ + включение авто-обучения на следующую фразу!
+            print("-> ИИ: Я пока не знаю об этом. Объясни мне, и я запомню!\n")
+            waiting_for_explanation = True
         continue
 
-    # Проверяем фразу через нейросеть
     vec = text_to_vector(user_input).reshape(1, -1)
     hidden = sigmoid(np.dot(vec, weights_input_hidden))
     probs = sigmoid(np.dot(hidden, weights_hidden_output))[0]
@@ -215,23 +353,14 @@ while True:
     if set(clean_words(user_input)) & personal_pronouns and best_class == 2:
         best_class = 1
 
-    # Если уверенность низкая (незнакомые слова) — просим пользователя обучить нейросеть!
     if confidence < 0.60:
-        print(f"-> ИИ: Я не совсем понял эту фразу (уверенность всего {confidence*100:.0f}%).")
-        choice = input("   Подскажи, что это? (0 = болтовня, 1 = личное, 2 = факт для базы, Enter = пропустить): ").strip()
+        print(f"-> ИИ: Незнакомые слова (уверенность {confidence*100:.0f}%).")
+        choice = input("   Что это? (0 = болтовня, 1 = личное, 2 = факт для базы, Enter = пропустить): ").strip()
         if choice in ("0", "1", "2"):
             chosen_class = int(choice)
-            # Добавляем новые слова в словарь
-            for w in clean_words(user_input):
-                if w not in word_list:
-                    word_list.append(w)
-            word_list.sort()
-            # Добавляем фразу в примеры и переобучаем мозг
-            training_data.append((user_input.lower(), chosen_class))
-            print("   Секунду, перестраиваю нейроны под новые слова...")
-            weights_input_hidden, weights_hidden_output = train_network(epochs=3000)
-            handle_classification(user_input, chosen_class, 1.0, learned_now=True)
+            weights_input_hidden, weights_hidden_output = learn_and_classify(user_input, chosen_class)
+            process_and_reply(user_input, chosen_class, 1.0, learned_now=True)
         else:
-            print("   Пропустили.\n")
+            print(f"-> ИИ: {generate_reply(user_text=user_input)}\n")
     else:
-        handle_classification(user_input, best_class, confidence)
+        process_and_reply(user_input, best_class, confidence)
