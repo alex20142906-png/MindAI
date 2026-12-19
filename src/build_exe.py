@@ -86,3 +86,12 @@ def main():
 
 if __name__ == "__main__":
     main()
+import hashlib
+h = hashlib.sha256()
+with open(exe_path, "rb") as f:
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
+sums = os.path.join(os.path.dirname(exe_path), "SHA256SUMS.txt")
+with open(sums, "w", encoding="ascii") as f:
+    f.write(f"{h.hexdigest()}  {EXE_NAME}.exe\n")
+print("SHA256SUMS:", sums, h.hexdigest())
