@@ -28,21 +28,17 @@ def _set_win32_window_icon(win, ico_path):
         import ctypes
         from ctypes import wintypes
         user32 = ctypes.windll.user32
-
         user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
         user32.GetAncestor.restype = wintypes.HWND
-
         user32.LoadImageW.argtypes = [
             wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
             ctypes.c_int, ctypes.c_int, wintypes.UINT
         ]
         user32.LoadImageW.restype = wintypes.HANDLE
-
         user32.SendMessageW.argtypes = [
             wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
         ]
         user32.SendMessageW.restype = wintypes.LPARAM
-
         try:
             win.update_idletasks()
         except Exception:
@@ -51,21 +47,17 @@ def _set_win32_window_icon(win, ico_path):
         hwnd_root = user32.GetAncestor(hwnd, 2) or hwnd
         if not hwnd_root:
             return
-
         IMAGE_ICON = 1
         LR_LOADFROMFILE = 0x00000010
         WM_SETICON = 0x0080
         ICON_SMALL = 0
         ICON_BIG = 1
-
         cx_small = user32.GetSystemMetrics(49) or 16
         cy_small = user32.GetSystemMetrics(50) or 16
         cx_big = user32.GetSystemMetrics(11) or 32
         cy_big = user32.GetSystemMetrics(12) or 32
-
         h_small = user32.LoadImageW(None, ico_path, IMAGE_ICON, cx_small, cy_small, LR_LOADFROMFILE)
         h_big = user32.LoadImageW(None, ico_path, IMAGE_ICON, cx_big, cy_big, LR_LOADFROMFILE)
-
         if h_small:
             user32.SendMessageW(hwnd_root, WM_SETICON, ICON_SMALL, h_small)
         if h_big:
@@ -81,14 +73,12 @@ def _set_titlebar_theme(win, dark=True):
         from ctypes import wintypes
         dwmapi = ctypes.windll.dwmapi
         user32 = ctypes.windll.user32
-
         user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
         user32.GetAncestor.restype = wintypes.HWND
         dwmapi.DwmSetWindowAttribute.argtypes = [
             wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD
         ]
         dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
-
         try:
             win.update_idletasks()
         except Exception:
@@ -97,28 +87,20 @@ def _set_titlebar_theme(win, dark=True):
         hwnd_root = user32.GetAncestor(hwnd, 2) or hwnd
         if not hwnd_root:
             return
-
         val = ctypes.c_int(1 if dark else 0)
         for attr in (20, 19):
             try:
-                dwmapi.DwmSetWindowAttribute(
-                    hwnd_root, attr, ctypes.byref(val), ctypes.sizeof(val)
-                )
+                dwmapi.DwmSetWindowAttribute(hwnd_root, attr, ctypes.byref(val), ctypes.sizeof(val))
             except Exception:
                 pass
-
         color = ctypes.c_int(0x002A170F if dark else 0x00FFFFFF)
         try:
-            dwmapi.DwmSetWindowAttribute(
-                hwnd_root, 35, ctypes.byref(color), ctypes.sizeof(color)
-            )
+            dwmapi.DwmSetWindowAttribute(hwnd_root, 35, ctypes.byref(color), ctypes.sizeof(color))
         except Exception:
             pass
         text_color = ctypes.c_int(0x00F1F5F9 if dark else 0x0023170F)
         try:
-            dwmapi.DwmSetWindowAttribute(
-                hwnd_root, 36, ctypes.byref(text_color), ctypes.sizeof(text_color)
-            )
+            dwmapi.DwmSetWindowAttribute(hwnd_root, 36, ctypes.byref(text_color), ctypes.sizeof(text_color))
         except Exception:
             pass
     except Exception:
@@ -155,7 +137,6 @@ def _apply_window_icon(win, theme="dark"):
             return
         png = _window_png_for(theme)
         win_ico = _window_ico_for(theme)
-
         if win_ico and os.path.exists(win_ico):
             try:
                 win.iconbitmap(win_ico)
@@ -165,7 +146,6 @@ def _apply_window_icon(win, theme="dark"):
                 win.iconbitmap(default=win_ico)
             except Exception:
                 pass
-
         if png and os.path.exists(png):
             try:
                 ph = tk.PhotoImage(file=png)
@@ -180,12 +160,9 @@ def _apply_window_icon(win, theme="dark"):
                 win._icon_photo_ref = ph
             except Exception:
                 pass
-
         _set_win32_window_icon(win, win_ico)
-
         def reapply(w=win):
             _set_win32_window_icon(w, _window_ico_for(getattr(w, "_icon_theme", "dark")))
-
         try:
             win.after(60, reapply)
             win.after(250, reapply)
@@ -251,13 +228,12 @@ ui_settings_file = os.path.join(user_data_dir, "ui_settings.json")
 icon_ver_file = os.path.join(user_data_dir, "icon_version.txt")
 
 # ==========================================
-# 1.5. ЛОГОТИП ДЛЯ ТЁМНОЙ И СВЕТЛОЙ ТЕМ, СУПЕРСЭМПЛИНГ, BMP-DIB ICO
+# 1.5. ЛОГОТИП, СУПЕРСЭМПЛИНГ, BMP-DIB ICO
 # ==========================================
 def _encode_png(width, height, rgba):
     def chunk(tag, data):
         crc = zlib.crc32(tag + data) & 0xffffffff
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
-
     raw = bytearray()
     for y in range(height):
         raw.append(0)
@@ -285,10 +261,7 @@ def _bmp_dib_from_rgba(rgba):
         for x in range(w):
             if row[x, 3] < 128:
                 and_mask[y * and_row_bytes + (x // 8)] |= (0x80 >> (x % 8))
-    header = struct.pack(
-        "<IiiHHIIiiII",
-        40, w, h * 2, 1, 32, 0, len(xor_rows) + len(and_mask), 0, 0, 0, 0
-    )
+    header = struct.pack("<IiiHHIIiiII", 40, w, h * 2, 1, 32, 0, len(xor_rows) + len(and_mask), 0, 0, 0, 0)
     return header + bytes(xor_rows) + bytes(and_mask)
 
 def _write_ico_bmp(path, images):
@@ -329,12 +302,9 @@ def _render_logo_float(size, theme="dark"):
     X, Y = np.meshgrid(coords, coords)
     px = 2.0 / max(size, 1)
     aa = max(px * 1.15, 0.014)
-
     r_sq = (np.abs(X) ** 4.2 + np.abs(Y) ** 4.2) ** (1.0 / 4.2)
     bg_mask = np.clip((0.92 - r_sq) / aa + 0.5, 0.0, 1.0)
-
     grad_t = np.clip((0.95 - Y) / 1.9, 0.0, 1.0)
-
     if theme == "light":
         bg_r = 255.0 - grad_t * 20.0
         bg_g = 255.0 - grad_t * 11.0
@@ -349,23 +319,15 @@ def _render_logo_float(size, theme="dark"):
         rim_color = (59.0, 130.0, 246.0)
         rim_alpha = 0.55
         cut_color = (12.0, 19.0, 34.0)
-
     R = bg_r * bg_mask
     G = bg_g * bg_mask
     B = bg_b * bg_mask
     A = bg_mask
-
     if size >= 28:
         rim_w = 0.034 if size >= 40 else 0.024
         rim_mask = np.clip(1.0 - np.abs(r_sq - 0.895) / rim_w, 0.0, 1.0) * bg_mask * rim_alpha
-        R, G, B, A = _blend_over(
-            R, G, B, A,
-            np.full_like(R, rim_color[0]),
-            np.full_like(R, rim_color[1]),
-            np.full_like(R, rim_color[2]),
-            rim_mask
-        )
-
+        R, G, B, A = _blend_over(R, G, B, A,
+            np.full_like(R, rim_color[0]), np.full_like(R, rim_color[1]), np.full_like(R, rim_color[2]), rim_mask)
     scale = 1.07 if size <= 28 else 1.0
     pts = [
         (-0.42 * scale, 0.31 * scale),
@@ -377,39 +339,24 @@ def _render_logo_float(size, theme="dark"):
     d_m = np.full_like(X, 10.0)
     for (x1, y1), (x2, y2) in zip(pts[:-1], pts[1:]):
         d_m = np.minimum(d_m, _sdf_segment(X, Y, x1, y1, x2, y2))
-
     hw = 0.122 if size <= 28 else 0.110
     m_mask = np.clip((hw - d_m) / aa + 0.5, 0.0, 1.0)
-
     mt = np.clip((Y + 0.31) / 0.62, 0.0, 1.0)
     mr = 79.0 * (1.0 - mt) + 56.0 * mt
     mg = 140.0 * (1.0 - mt) + 189.0 * mt
     mb = 255.0 * (1.0 - mt) + 248.0 * mt
-
     R, G, B, A = _blend_over(R, G, B, A, mr, mg, mb, m_mask)
-
     sx, sy = 0.42 * scale, -0.31 * scale
     d_dot = np.sqrt((X - sx) ** 2 + (Y - sy) ** 2)
-
     if size >= 28:
         cut_r = 0.205 if size >= 40 else 0.190
         cut_mask = np.clip((cut_r - d_dot) / aa + 0.5, 0.0, 1.0)
-        R, G, B, A = _blend_over(
-            R, G, B, A,
-            np.full_like(R, cut_color[0]),
-            np.full_like(R, cut_color[1]),
-            np.full_like(R, cut_color[2]),
-            cut_mask * 0.95
-        )
-
+        R, G, B, A = _blend_over(R, G, B, A,
+            np.full_like(R, cut_color[0]), np.full_like(R, cut_color[1]), np.full_like(R, cut_color[2]), cut_mask * 0.95)
     dot_r = 0.155 if size <= 24 else (0.145 if size <= 48 else 0.132)
     dot_mask = np.clip((dot_r - d_dot) / aa + 0.5, 0.0, 1.0)
-    R, G, B, A = _blend_over(
-        R, G, B, A,
-        np.full_like(R, 16.0), np.full_like(R, 185.0), np.full_like(R, 129.0),
-        dot_mask
-    )
-
+    R, G, B, A = _blend_over(R, G, B, A,
+        np.full_like(R, 16.0), np.full_like(R, 185.0), np.full_like(R, 129.0), dot_mask)
     out = np.zeros((size, size, 4), dtype=np.float32)
     out[..., 0] = np.clip(R, 0, 255)
     out[..., 1] = np.clip(G, 0, 255)
@@ -438,7 +385,6 @@ def generate_brand_icons(force=False):
             "win": os.path.join(user_data_dir, "mindai_window_light.ico"),
         },
     }
-
     need_regen = force
     if not need_regen:
         for th, d in targets.items():
@@ -455,29 +401,24 @@ def generate_brand_icons(force=False):
                 need_regen = True
     if not need_regen:
         return
-
     try:
         for th, d in targets.items():
             main_rgba = _render_logo_rgba(256, supersample=2, theme=th)
             with open(d["png"], "wb") as f:
                 f.write(_encode_png(256, 256, main_rgba))
-
             ico_sizes = [16, 24, 32, 48, 64, 128, 256]
             ico_images = []
             for s in ico_sizes:
                 ss = 4 if s <= 64 else 2
                 ico_images.append((s, _render_logo_rgba(s, supersample=ss, theme=th)))
             _write_ico_bmp(d["ico"], ico_images)
-
             win_sizes = [16, 24, 32, 48, 64]
             win_images = []
             for s in win_sizes:
                 win_images.append((s, _render_logo_rgba(s, supersample=4, theme=th)))
             _write_ico_bmp(d["win"], win_images)
-
         with open(icon_ver_file, "w", encoding="utf-8") as f:
             f.write(str(BRAND_ICON_VERSION))
-
         try:
             if os.path.isdir(app_src_dir):
                 src_dark = os.path.join(app_src_dir, "mindai_icon.ico")
@@ -521,7 +462,7 @@ if "--make-icons" in sys.argv:
 
 generate_brand_icons()
 
-# 2. СЛОВАРИ И ЖЁСТКИЙ ФИЛЬТР АБСТРАКТНЫХ СУЩЕСТВИТЕЛЬНЫХ
+# 2. СЛОВАРИ И ФИЛЬТР
 STOP_WORDS = {
     "что", "какой", "какую", "какие", "как", "где", "расскажи", "напомни", "про", "о", "об",
     "такое", "у", "или", "нет", "да", "это", "и", "в", "на", "с", "а", "но", "не", "знаешь",
@@ -688,18 +629,132 @@ INTRANSITIVE_VERBS = {
     "выровняться", "остановиться", "пристыковаться"
 }
 
-STORY_ADJS = [
-    "отважный", "загадочный", "серебристый", "далёкий", "древний", "яркий",
-    "стремительный", "невидимый", "таинственный", "гигантский", "тихий",
-    "неизвестный", "автономный", "космический", "квантовый", "световой",
-    "холодный", "раскалённый", "глубокий", "прозрачный", "мощный", "быстрый",
-    "бескрайний", "звёздный", "орбитальный", "секретный", "огромный",
-    "блестящий", "туманный", "кристальный", "неподвижный", "сияющий",
-    "тёмный", "лёгкий", "тяжёлый", "медленный", "дальний", "ближний",
-    "плотный", "тонкий", "металлический", "ледяной", "огненный",
-    "заброшенный", "автоматический", "межзвёздный", "солнечный", "лунный",
-    "марсианский"
+# Прилагательные, разделённые по одушевлённости (фикс «отважная атмосфера»)
+# Прилагательные: универсальные + одушевлённые + по классам объектов.
+STORY_ADJS_ANIMATE_ONLY = [
+    "отважный", "смелый", "храбрый", "весёлый", "добрый", "злой",
+    "умный", "осторожный", "внимательный", "решительный",
+    "любознательный", "хитрый", "спокойный", "настороженный",
 ]
+
+STORY_ADJS_UNIVERSAL = [
+    "серебристый", "ледяной", "кристальный", "металлический",
+    "огненный", "прозрачный", "раскалённый", "сияющий",
+    "квантовый", "световой",
+    "холодный", "глубокий", "бескрайний", "огромный",
+    "неподвижный", "тёмный", "лёгкий", "тяжёлый",
+    "плотный", "тонкий",
+    "яркий", "гигантский", "невидимый", "блестящий",
+    "туманный", "автоматический",
+    "таинственный", "загадочный",
+    "неизвестный", "секретный", "автономный", "мощный",
+    "быстрый", "медленный", "стремительный",
+]
+
+STORY_ADJS_BY_CLASS = {
+    "PLANET": ["звёздный", "орбитальный", "космический", "солнечный",
+               "лунный", "марсианский", "далёкий", "древний",
+               "дальний", "ближний", "заброшенный", "тихий"],
+    "COSMIC": ["звёздный", "орбитальный", "космический", "межзвёздный",
+               "далёкий", "дальний", "ближний", "тихий"],
+    "VEHICLE": ["орбитальный", "космический", "межзвёздный",
+                "далёкий", "древний", "дальний", "ближний", "заброшенный"],
+    "STRUCTURE": ["далёкий", "древний", "дальний", "ближний",
+                  "заброшенный", "тихий"],
+    "DEVICE": ["древний", "заброшенный"],
+    "NATURAL": ["тихий", "далёкий"],
+}
+
+STORY_ADJS = list(dict.fromkeys(
+    STORY_ADJS_ANIMATE_ONLY + STORY_ADJS_UNIVERSAL +
+    [a for lst in STORY_ADJS_BY_CLASS.values() for a in lst]
+))
+
+def story_adj_pool(animacy="inan", noun_class=None):
+    if animacy == "anim":
+        return list(STORY_ADJS_ANIMATE_ONLY) + list(STORY_ADJS_UNIVERSAL)
+    pool = list(STORY_ADJS_UNIVERSAL)
+    if noun_class and noun_class in STORY_ADJS_BY_CLASS:
+        pool.extend(STORY_ADJS_BY_CLASS[noun_class])
+    return list(dict.fromkeys(pool))
+
+NOUN_CLASS = {
+    "планета": "PLANET", "земля": "PLANET", "марс": "PLANET", "юпитер": "PLANET",
+    "спутник": "PLANET", "луна": "PLANET", "астероид": "PLANET", "комета": "PLANET",
+    "космос": "COSMIC", "галактика": "COSMIC", "туманность": "COSMIC", "звезда": "COSMIC",
+    "орбита": "COSMIC", "горизонт": "COSMIC", "сектор": "COSMIC", "маршрут": "COSMIC",
+    "корабль": "VEHICLE", "звездолёт": "VEHICLE", "ракета": "VEHICLE",
+    "модуль": "VEHICLE", "зонд": "VEHICLE",
+    "станция": "STRUCTURE", "база": "STRUCTURE", "завод": "STRUCTURE",
+    "шлюз": "STRUCTURE", "купол": "STRUCTURE", "маяк": "STRUCTURE",
+    "площадка": "STRUCTURE", "палуба": "STRUCTURE", "борт": "STRUCTURE",
+    "реактор": "DEVICE", "двигатель": "DEVICE", "антенна": "DEVICE",
+    "панель": "DEVICE", "кристалл": "DEVICE",
+    "атмосфера": "NATURAL", "поверхность": "NATURAL", "поток": "NATURAL",
+    "луч": "NATURAL", "импульс": "NATURAL", "сигнал": "NATURAL", "звук": "NATURAL",
+}
+
+VERB_CLASS_COMPAT = {
+    "взлететь": {"STRUCTURE", "PLANET", "VEHICLE"},
+    "скользить": {"COSMIC", "STRUCTURE", "PLANET", "NATURAL"},
+    "вспыхнуть": {"DEVICE", "COSMIC", "NATURAL"},
+    "исчезнуть": {"COSMIC", "NATURAL", "STRUCTURE", "VEHICLE"},
+    "приблизиться": {"COSMIC", "PLANET", "STRUCTURE", "VEHICLE", "NATURAL"},
+    "подняться": {"STRUCTURE", "PLANET", "COSMIC"},
+    "спуститься": {"PLANET", "STRUCTURE", "COSMIC", "VEHICLE"},
+    "пролететь": {"COSMIC", "PLANET", "STRUCTURE", "VEHICLE"},
+    "мелькнуть": {"COSMIC", "NATURAL", "DEVICE", "VEHICLE"},
+    "загудеть": {"DEVICE", "STRUCTURE", "COSMIC"},
+    "скрыться": {"COSMIC", "NATURAL", "STRUCTURE", "VEHICLE"},
+    "появиться": {"COSMIC", "PLANET", "STRUCTURE", "NATURAL", "VEHICLE"},
+    "шагнуть": {"PLANET", "STRUCTURE", "COSMIC"},
+    "промчаться": {"COSMIC", "PLANET", "STRUCTURE", "VEHICLE"},
+    "пронестись": {"COSMIC", "PLANET", "STRUCTURE", "VEHICLE"},
+    "замереть": {"COSMIC", "NATURAL", "STRUCTURE", "DEVICE"},
+    "приземлиться": {"PLANET", "STRUCTURE"},
+    "стартовать": {"PLANET", "STRUCTURE", "COSMIC", "VEHICLE"},
+    "уклониться": {"COSMIC", "NATURAL", "DEVICE", "VEHICLE"},
+    "развернуться": {"COSMIC", "PLANET", "STRUCTURE", "VEHICLE"},
+    "выровняться": {"COSMIC", "PLANET"},
+    "остановиться": {"PLANET", "STRUCTURE", "COSMIC", "NATURAL"},
+    "пристыковаться": {"STRUCTURE", "VEHICLE", "COSMIC"},
+    "заметить": {"COSMIC", "PLANET", "STRUCTURE", "NATURAL", "DEVICE", "VEHICLE"},
+    "исследовать": {"PLANET", "COSMIC", "STRUCTURE", "NATURAL", "DEVICE", "VEHICLE"},
+    "осветить": {"COSMIC", "PLANET", "STRUCTURE", "NATURAL", "DEVICE", "VEHICLE"},
+    "запустить": {"DEVICE", "VEHICLE"},
+    "наблюдать": {"PLANET", "COSMIC", "NATURAL", "DEVICE", "VEHICLE"},
+    "увидеть": {"COSMIC", "PLANET", "STRUCTURE", "NATURAL", "DEVICE", "VEHICLE"},
+    "открыть": {"STRUCTURE", "DEVICE", "COSMIC", "PLANET"},
+    "обнаружить": {"COSMIC", "PLANET", "STRUCTURE", "NATURAL", "DEVICE", "VEHICLE"},
+    "отправить": {"VEHICLE", "STRUCTURE", "DEVICE"},
+    "преодолеть": {"COSMIC", "PLANET", "NATURAL", "STRUCTURE"},
+    "изучить": {"PLANET", "COSMIC", "STRUCTURE", "NATURAL", "DEVICE", "VEHICLE"},
+    "защитить": {"STRUCTURE", "PLANET", "VEHICLE", "COSMIC"},
+    "ускорить": {"VEHICLE", "COSMIC"},
+    "достичь": {"PLANET", "COSMIC", "STRUCTURE", "NATURAL"},
+    "покинуть": {"PLANET", "STRUCTURE", "COSMIC", "VEHICLE"},
+    "встретить": {"PLANET", "STRUCTURE", "VEHICLE", "NATURAL"},
+    "разгадать": {"DEVICE", "STRUCTURE", "COSMIC", "NATURAL"},
+    "активировать": {"DEVICE", "STRUCTURE"},
+    "обогнуть": {"PLANET", "COSMIC", "STRUCTURE"},
+    "перехватить": {"VEHICLE", "DEVICE", "NATURAL", "COSMIC"},
+    "просканировать": {"PLANET", "COSMIC", "STRUCTURE", "DEVICE", "VEHICLE"},
+    "зафиксировать": {"COSMIC", "PLANET", "STRUCTURE", "NATURAL", "DEVICE"},
+    "рассчитать": {"COSMIC", "NATURAL", "STRUCTURE"},
+    "развернуть": {"VEHICLE", "DEVICE", "STRUCTURE"},
+    "вычислить": {"COSMIC", "STRUCTURE"},
+    "расшифровать": {"DEVICE", "COSMIC", "NATURAL"},
+    "отразить": {"NATURAL"},
+    "поглотить": {"COSMIC", "NATURAL", "DEVICE"},
+    "пронзить": {"NATURAL", "DEVICE", "COSMIC"},
+    "охватить": {"COSMIC", "NATURAL", "PLANET"},
+    "освоить": {"PLANET", "COSMIC", "STRUCTURE"},
+    "вызвать": {"DEVICE", "STRUCTURE", "NATURAL"},
+    "направить": {"DEVICE", "VEHICLE", "STRUCTURE", "NATURAL"},
+    "подготовить": {"STRUCTURE", "VEHICLE"},
+    "сформировать": {"COSMIC", "NATURAL", "STRUCTURE"},
+    "принять": {"STRUCTURE", "VEHICLE", "COSMIC"},
+}
 
 ABSTRACT_ENDINGS = (
     "ость", "есть", "ение", "ание", "ие", "тье", "ика", "изм", "ция", "сия",
@@ -745,9 +800,9 @@ VERB_PREP_MODES = {
     "замереть": ["на", "в", "среди", "над"],
     "приземлиться": ["на_напр", "к", "среди"],
     "стартовать": ["с", "из", "к", "над", "сквозь"],
-    "уклониться": ["мимо", "за", "к", "сквозь", "среди"],
+    "уклониться": ["мимо", "за", "сквозь", "среди"],
     "развернуться": ["к", "над", "в", "среди"],
-    "выровняться": ["над", "по", "к", "в"],
+    "выровняться": ["над", "по", "в"],
     "остановиться": ["на", "в", "среди", "к", "над"],
     "пристыковаться": ["к", "на", "в", "среди"],
 }
@@ -808,7 +863,8 @@ DEFAULT_SCENE_POOL = [
     "атмосфера", "станция", "астероид", "комета", "туманность", "галактика",
     "маяк", "сигнал", "модуль", "шлюз", "купол", "реактор", "двигатель",
     "антенна", "панель", "кристалл", "сектор", "маршрут", "поток", "луч",
-    "импульс", "зонд", "космос", "завод"
+    "импульс", "зонд", "космос", "завод",
+    "звездолёт", "ракета", "земля", "луна",
 ]
 
 PREDICATE_STARTERS = {
@@ -869,11 +925,7 @@ def first_person_rewrite(line):
         (r'\bтвоё\b', 'моё'), (r'\bтвое\b', 'моё'), (r'\bтвои\b', 'мои'),
     ]
     for pat, repl in pronoun_map:
-        res = re.sub(
-            pat,
-            lambda m, r=repl: r[0].upper() + r[1:] if m.group(0)[0].isupper() else r,
-            res, flags=re.I
-        )
+        res = re.sub(pat, lambda m, r=repl: r[0].upper() + r[1:] if m.group(0)[0].isupper() else r, res, flags=re.I)
     return res
 
 RELATIVE_PREFIX_RE = re.compile(
@@ -965,38 +1017,27 @@ def inflect_past_verb(v_lem, gender="masc"):
 
 def make_dynamic_prep(noun_lemma, mode=None, adj_lemma=None):
     p = parse_word(noun_lemma)
-
     if mode is None:
         allowed = [m for m in DEFAULT_PREP_MODES if m in NOUN_ALLOWED_PREPS.get(noun_lemma, DEFAULT_PREP_MODES)]
         mode = random.choice(allowed or ["к"])
-
     if mode in ("в", "в_напр") and noun_lemma in NA_LOCATION_NOUNS:
         mode = "на" if mode == "в" else "на_напр"
-
     case_map = {
-        "в": ("в", "loct", False),
-        "в_напр": ("в", "accs", False),
-        "на": ("на", "loct", False),
-        "на_напр": ("на", "accs", False),
-        "к": ("к", "datv", False),
-        "по": ("по", "datv", False),
-        "сквозь": ("сквозь", "accs", False),
-        "над": ("над", "ablt", False),
-        "за": ("за", "ablt", False),
-        "с": ("с", "gent", False),
-        "из": ("из", "gent", False),
-        "мимо": ("мимо", "gent", False),
+        "в": ("в", "loct", False), "в_напр": ("в", "accs", False),
+        "на": ("на", "loct", False), "на_напр": ("на", "accs", False),
+        "к": ("к", "datv", False), "по": ("по", "datv", False),
+        "сквозь": ("сквозь", "accs", False), "над": ("над", "ablt", False),
+        "за": ("за", "ablt", False), "с": ("с", "gent", False),
+        "из": ("из", "gent", False), "мимо": ("мимо", "gent", False),
         "среди": ("среди", "gent", True),
     }
     if mode not in case_map:
         mode = "к"
     prep, case, use_plur = case_map[mode]
-
     if mode == "среди" and noun_lemma in ("космос", "вакуум", "орбита", "горизонт", "атмосфера"):
         fallback = [m for m in NOUN_ALLOWED_PREPS.get(noun_lemma, DEFAULT_PREP_MODES) if m != "среди"]
         mode = random.choice(fallback or ["к"])
         prep, case, use_plur = case_map[mode]
-
     if use_plur:
         noun_inf = p.inflect({"gent", "plur"})
         if not noun_inf:
@@ -1006,22 +1047,15 @@ def make_dynamic_prep(noun_lemma, mode=None, adj_lemma=None):
         noun_inf = p.inflect({"sing", case})
     if not noun_inf:
         return ""
-
     word = noun_inf.word
     adj_word = ""
     if adj_lemma:
-        adj_word = _adj_for_case(
-            adj_lemma, case,
-            gender=(p.tag.gender or "masc"),
-            animacy=(p.tag.animacy or "inan"),
-            plural=use_plur
-        )
-
+        adj_word = _adj_for_case(adj_lemma, case, gender=(p.tag.gender or "masc"),
+                                 animacy=(p.tag.animacy or "inan"), plural=use_plur)
     if prep == "в" and word.startswith(("вс", "вт", "вл", "вр", "мн", "фл")):
         prep = "во"
     elif prep == "с" and word.startswith(("с", "з", "ш", "ж")) and len(word) > 1 and word[1] not in "аеёиоуыэюя":
         prep = "со"
-
     parts = [prep]
     if adj_word:
         parts.append(adj_word)
@@ -1032,16 +1066,13 @@ def participle_to_verb(phrase, number="sing"):
     words = phrase.split()
     if not words:
         return phrase
-
     for i, w in enumerate(words[:3]):
         raw = re.sub(r'[^а-яёa-z-]', '', w.lower()).replace("ё", "е")
         if not raw:
             continue
-
         cands = get_morph().parse(raw)
         if not cands:
             continue
-
         p = None
         for pp in cands:
             if pp.tag.POS in ("VERB", "INFN", "PRTF", "PRTS"):
@@ -1049,10 +1080,8 @@ def participle_to_verb(phrase, number="sing"):
                 break
         if p is None:
             p = cands[0]
-
         if p.tag.POS == "VERB":
             return phrase
-
         if p.tag.POS == "INFN":
             num_tag = "plur" if (("plur" in p.tag) or number == "plur") else "sing"
             inf = p.inflect({"pres", "3per", num_tag}) or p.inflect({"futr", "3per", num_tag})
@@ -1060,20 +1089,17 @@ def participle_to_verb(phrase, number="sing"):
                 words[i] = inf.word
                 return " ".join(words)
             continue
-
         if p.tag.POS in ("PRTF", "PRTS"):
             norm_e = p.normal_form.replace("ё", "е")
             voice = "pssv" if "pssv" in p.tag else "actv"
             plur = ("plur" in p.tag) or (number == "plur")
             idx_voice = 1 if plur else 0
-
             entry = SAFE_PARTICIPLE_MAP.get(norm_e)
             if entry:
                 forms = entry.get(voice) or entry.get("pssv") or entry.get("actv")
                 if forms:
                     words[i] = forms[idx_voice]
                     return " ".join(words)
-
             num_tag = "plur" if plur else "sing"
             for cand in cands:
                 if cand.tag.POS == "INFN":
@@ -1085,10 +1111,8 @@ def participle_to_verb(phrase, number="sing"):
                         words[i] = w_res
                         return " ".join(words)
             return phrase
-
         if p.tag.POS not in ("ADVB", "CONJ", "PRCL", "PREP"):
             return phrase
-
     return phrase
 
 def extract_clauses_from_text(text):
@@ -1103,9 +1127,7 @@ def extract_clauses_from_text(text):
         if ctype != "core" and not has_predicate(txt):
             return
         clauses.append({
-            "type": ctype,
-            "subject": subject,
-            "text": txt,
+            "type": ctype, "subject": subject, "text": txt,
             "lemmas": [get_lemma(w) for w in clean_words(txt) if w not in STOP_WORDS]
         })
 
@@ -1113,21 +1135,15 @@ def extract_clauses_from_text(text):
         sent = sent.strip().rstrip(".")
         if not sent:
             continue
-
         m_def = re.match(r'^([^—-]+?)\s*[—-]\s*это\s+(.+)$', sent)
         if m_def:
             subj = m_def.group(1).strip()
             body = m_def.group(2).strip()
             subj_words = clean_words(subj)
             s_num = "plur" if (subj_words and "plur" in parse_word(subj_words[-1]).tag) else "sing"
-
-            segments = split_top_level_commas(body)
-            if not segments:
-                segments = [body]
-
+            segments = split_top_level_commas(body) or [body]
             core_text = segments[0].strip()
             add_clause("core", subj, core_text)
-
             for seg in segments[1:]:
                 for ch in split_and_predicates(seg):
                     ch = strip_relative_prefix(ch)
@@ -1137,31 +1153,25 @@ def extract_clauses_from_text(text):
                     transformed = strip_relative_prefix(transformed)
                     add_clause("action", subj, transformed)
             continue
-
         clean_s = re.sub(r'^(?:проще говоря|иными словами|по сути|например),?\s*', '', sent, flags=re.IGNORECASE)
-
         m_has = re.search(r',\s*у\s+котор(?:ого|ой|ых)\s+есть\s+(.+)$', clean_s, flags=re.IGNORECASE)
         if m_has:
             props = m_has.group(1).strip()
             clean_s = clean_s[:m_has.start()].strip()
             add_clause("action", "", f"имеет {props}")
-
         m_list = re.search(r'\b(для|из|включая|содержит)\s+([а-яёa-z0-9\s,-]+(?:,\s*[а-яёa-z0-9\s-]+){2,})$', clean_s, flags=re.IGNORECASE)
         if m_list:
             head_part = clean_s[:m_list.start()].strip().rstrip(",")
             prep_word = m_list.group(1).lower()
             items_raw = re.split(r',\s*|\s+или\s+|\s+и\s+', m_list.group(2))
             items = [it.strip() for it in items_raw if it.strip()]
-
             if len(head_part.split()) >= 2 and head_part.lower() != "это «контейнер»":
                 add_clause("detail", "", head_part)
-
             if len(items) >= 3:
                 mid = len(items) // 2
                 part1 = ", ".join(items[:mid])
                 tail_items = items[mid:]
                 part2 = (", ".join(tail_items[:-1]) + " или " + tail_items[-1]) if len(tail_items) > 1 else tail_items[0]
-
                 if prep_word == "для":
                     add_clause("action", "", f"служит для {part1}")
                     add_clause("action", "", f"используется для {part2}")
@@ -1169,18 +1179,16 @@ def extract_clauses_from_text(text):
                     add_clause("action", "", f"объединяет {part1}")
                     add_clause("action", "", f"включает {part2}")
             continue
-
         parts = re.split(r';\s*|,\s*(?:где|который|которая|а также|при этом|поэтому)\b', clean_s, flags=re.IGNORECASE)
         for p in parts:
             p = strip_relative_prefix(p.strip().rstrip(","))
             if len(p.split()) >= 2:
                 transformed = participle_to_verb(p)
                 add_clause("detail", "", transformed)
-
     return clauses
 
 # ==========================================
-# 3. БЕСШАБЛОННЫЙ СИНТЕЗАТОР ФАКТОВ И ГЕНЕРАТОР ИСТОРИЙ
+# 3. СИНТЕЗАТОР И ИСТОРИИ
 # ==========================================
 class ClauseSemanticSynthesizer:
     def __init__(self):
@@ -1191,6 +1199,7 @@ class ClauseSemanticSynthesizer:
         self.recent_fragments = set()
         self.trained = False
         self.last_brain_issue = ""
+        self._tavt_nouns = set()
 
     def validate_brain(self):
         if not self.clauses:
@@ -1207,7 +1216,6 @@ class ClauseSemanticSynthesizer:
         self.clauses = []
         lemmas_set = set()
         sentences_lemmas = []
-
         for t in texts:
             extracted = extract_clauses_from_text(t)
             self.clauses.extend(extracted)
@@ -1216,19 +1224,15 @@ class ClauseSemanticSynthesizer:
                 if len(lems) >= 3:
                     sentences_lemmas.append(lems)
                     lemmas_set.update(lems)
-
         self.vocab = sorted(list(lemmas_set))
         self.word2idx = {w: i for i, w in enumerate(self.vocab)}
         V = len(self.vocab)
-
         if V < 10 or not sentences_lemmas:
             self.trained = False
             return
-
         np.random.seed(42)
         self.E = np.random.randn(V, self.embed_dim) * 0.08
         self.W = np.random.randn(self.embed_dim, V) * 0.08
-
         pairs = []
         for lems in sentences_lemmas:
             ids = [self.word2idx[w] for w in lems if w in self.word2idx]
@@ -1236,11 +1240,9 @@ class ClauseSemanticSynthesizer:
                 for j in range(max(0, i - 4), min(len(ids), i + 5)):
                     if i != j:
                         pairs.append((ids[i], ids[j]))
-
         pairs_arr = np.array(pairs, dtype=np.int32)
         N = len(pairs_arr)
         batch_size = 256
-
         for _ in range(epochs):
             perm = np.random.permutation(N)
             shuf = pairs_arr[perm]
@@ -1251,24 +1253,18 @@ class ClauseSemanticSynthesizer:
                 logits = np.clip(np.dot(h, self.W), -20.0, 20.0)
                 exp_l = np.exp(logits - np.max(logits, axis=1, keepdims=True))
                 probs = exp_l / np.sum(exp_l, axis=1, keepdims=True)
-
                 dlogits = probs
                 dlogits[np.arange(m), batch[:, 1]] -= 1.0
                 dlogits /= m
-
                 dW = np.clip(np.dot(h.T, dlogits), -1.0, 1.0)
                 dh = np.clip(np.dot(dlogits, self.W.T), -1.0, 1.0)
-
                 self.W -= lr * dW
                 np.add.at(self.E, batch[:, 0], -lr * dh)
-
         norms = np.linalg.norm(self.E, axis=1, keepdims=True) + 1e-8
         self.E_norm = self.E / norms
         self.trained = True
-
         np.savez(
-            brain_file,
-            E_norm=self.E_norm,
+            brain_file, E_norm=self.E_norm,
             vocab=np.array(self.vocab, dtype=object),
             clauses=json.dumps(self.clauses, ensure_ascii=False),
             brain_version=np.array(BRAIN_VERSION)
@@ -1313,11 +1309,9 @@ class ClauseSemanticSynthesizer:
     def score_clauses(self, query_lemmas, candidate_texts):
         q_set = set(query_lemmas)
         q_vec = self.vectorize_lemmas(query_lemmas)
-
         pool = []
         for t in candidate_texts:
             pool.extend(extract_clauses_from_text(t))
-
         scored = []
         for cl in pool:
             c_lems = cl["lemmas"]
@@ -1327,12 +1321,10 @@ class ClauseSemanticSynthesizer:
             overlap = len(q_set & c_set) / max(len(q_set), 1)
             c_vec = self.vectorize_lemmas(c_lems)
             sem_sim = float(np.dot(q_vec, c_vec)) if (np.linalg.norm(q_vec) > 0 and np.linalg.norm(c_vec) > 0) else 0.0
-
             score = 0.65 * overlap + 0.35 * max(0.0, sem_sim)
             if cl["type"] == "core" and overlap > 0.25:
                 score += 0.35
             scored.append((score, cl))
-
         scored.sort(key=lambda x: x[0], reverse=True)
         return scored
 
@@ -1357,10 +1349,7 @@ class ClauseSemanticSynthesizer:
         res = text
         for pat, variants in swaps:
             if re.search(pat, res, flags=re.IGNORECASE):
-                if force_alt and len(variants) > 1:
-                    rep = random.choice(variants[1:])
-                else:
-                    rep = random.choice(variants)
+                rep = random.choice(variants[1:]) if (force_alt and len(variants) > 1) else random.choice(variants)
                 res = re.sub(pat, rep, res, count=1, flags=re.IGNORECASE)
                 break
         return res
@@ -1369,10 +1358,8 @@ class ClauseSemanticSynthesizer:
         scored = self.score_clauses(query_lemmas, relevant_texts)
         if not scored:
             return ""
-
         pool_limit = 24 if expand_mode else 16
         pool = [c for _, c in scored[:pool_limit]]
-
         if unseen_only:
             unseen = [c for c in pool if c["text"] not in self.recent_fragments]
             if unseen:
@@ -1386,17 +1373,13 @@ class ClauseSemanticSynthesizer:
             fresh = [c for c in pool if c["text"] not in self.recent_fragments]
             old = [c for c in pool if c["text"] in self.recent_fragments]
             combined = fresh + old
-
         core_blocks = [c for c in combined if c["type"] == "core"]
         action_blocks = [c for c in combined if c["type"] != "core" and has_predicate(c["text"])]
-
         chosen = []
         used_lemmas = []
-
         if core_blocks:
             chosen.append(core_blocks[0])
             used_lemmas.append(set(core_blocks[0]["lemmas"]))
-
         target_len = random.randint(3, 5) if expand_mode else random.randint(2, 4)
         red_threshold = 0.78 if expand_mode else 0.55
         for cl in action_blocks:
@@ -1407,16 +1390,13 @@ class ClauseSemanticSynthesizer:
             if not self.is_redundant(cl["lemmas"], used_lemmas, threshold=red_threshold):
                 chosen.append(cl)
                 used_lemmas.append(set(cl["lemmas"]))
-
         if not chosen:
             if action_blocks:
                 chosen.append(action_blocks[0])
             else:
                 return ""
-
         for c in chosen:
             self.recent_fragments.add(c["text"])
-
         fallback_subj = None
         for l in query_lemmas:
             if parse_word(l).tag.POS == "NOUN":
@@ -1424,14 +1404,12 @@ class ClauseSemanticSynthesizer:
                 break
         if not fallback_subj and query_lemmas:
             fallback_subj = query_lemmas[-1].capitalize()
-
         subj_name = next((c["subject"] for c in chosen if c.get("subject")), None) or fallback_subj or "Объект"
         subj_words = clean_words(subj_name)
         main_noun_w = subj_words[-1] if subj_words else subj_name.lower()
         p_subj = parse_word(main_noun_w)
         is_plur = "plur" in p_subj.tag
         pronoun = "они" if is_plur else ("она" if p_subj.tag.gender == "femn" else ("оно" if p_subj.tag.gender == "neut" else "он"))
-
         force_alt = bool(allow_repeat_paraphrase)
         sentences = []
         for i, cl in enumerate(chosen):
@@ -1439,20 +1417,14 @@ class ClauseSemanticSynthesizer:
             raw_txt = cl["text"].strip()
             txt = self.paraphrase_fragment(raw_txt, force_alt=force_alt) if cl["type"] != "core" else raw_txt
             is_verb_start = starts_with_predicate(txt)
-
             if cl["type"] == "core":
-                if i == 0:
-                    s = f"{cl_subj} — это {txt}."
-                else:
-                    s = f"{cl_subj} — {txt}."
+                s = f"{cl_subj} — это {txt}." if i == 0 else f"{cl_subj} — {txt}."
             elif is_verb_start:
                 lead = cl_subj if (i == 0 or random.random() < 0.45) else pronoun.capitalize()
                 s = f"{lead} {txt}."
             else:
                 s = f"{txt[0].upper() + txt[1:]}."
-
             sentences.append((s, cl["type"]))
-
         merged = []
         idx = 0
         joiners = [" и ", ", а также ", ", при этом ", ", кроме того "]
@@ -1473,7 +1445,6 @@ class ClauseSemanticSynthesizer:
                     continue
             merged.append(curr_s)
             idx += 1
-
         return first_person_rewrite(" ".join(merged))
 
     def _pick_semantic_word(self, candidates, context_vec, used_set, temp=0.65):
@@ -1484,19 +1455,52 @@ class ClauseSemanticSynthesizer:
             chosen = random.choice(avail)
             used_set.add(chosen)
             return chosen
-
         scores = []
         for w in avail:
             idx = self.word2idx.get(w, -1)
             sim = float(np.dot(self.E_norm[idx], context_vec)) if idx >= 0 else 0.0
             scores.append(sim)
-
         arr = np.array(scores) / max(temp, 0.2)
         exp_s = np.exp(arr - np.max(arr))
         probs = exp_s / np.sum(exp_s)
         chosen = str(np.random.choice(avail, p=probs))
         used_set.add(chosen)
         return chosen
+
+    # --- Тавтология: adj vs уже использованные существительные ---
+    def _common_prefix_len(self, a, b):
+        a = a.replace("ё", "е")
+        b = b.replace("ё", "е")
+        n = min(len(a), len(b))
+        for i in range(n):
+            if a[i] != b[i]:
+                return i
+        return n
+
+    def _adj_conflicts_nouns(self, adj, nouns):
+        if not nouns:
+            return False
+        for n in nouns:
+            if not n:
+                continue
+            min_len = min(len(adj), len(n))
+            threshold = 3 if min_len <= 5 else 4
+            if self._common_prefix_len(adj, n) >= threshold:
+                return True
+        return False
+
+    def _filter_adj_tavt(self, adj_pool, used_nouns):
+        if not used_nouns:
+            return adj_pool
+        filtered = [a for a in adj_pool if not self._adj_conflicts_nouns(a, used_nouns)]
+        return filtered or adj_pool
+
+    def _filter_by_class_compat(self, v_lem, nouns):
+        compat = VERB_CLASS_COMPAT.get(v_lem)
+        if not compat:
+            return nouns
+        filtered = [n for n in nouns if NOUN_CLASS.get(n) in compat]
+        return filtered or nouns
 
     def _compatible_prep_modes(self, v_lem, noun_lem):
         v_modes = VERB_PREP_MODES.get(v_lem, DEFAULT_PREP_MODES)
@@ -1510,14 +1514,25 @@ class ClauseSemanticSynthesizer:
             common.append(m)
         return common
 
-    def _build_prep_phrase(self, v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj=None):
+    def _build_prep_phrase(self, v_lem, ctx_vec, obj_pool, used_a, used_o,
+                           exclude_obj=None, used_classes=None):
+        compat = VERB_CLASS_COMPAT.get(v_lem)
         candidates = []
         for n in obj_pool:
             if n == exclude_obj:
                 continue
+            if compat and NOUN_CLASS.get(n) not in compat:
+                continue
             modes = self._compatible_prep_modes(v_lem, n)
             if modes:
                 candidates.append((n, modes))
+        if not candidates:
+            for n in obj_pool:
+                if n == exclude_obj:
+                    continue
+                modes = self._compatible_prep_modes(v_lem, n)
+                if modes:
+                    candidates.append((n, modes))
         if not candidates:
             for n in obj_pool:
                 if n == exclude_obj:
@@ -1528,15 +1543,29 @@ class ClauseSemanticSynthesizer:
                     candidates.append((n, modes))
         if not candidates:
             n = obj_pool[0] if obj_pool else "орбита"
+            if used_classes is not None:
+                c = NOUN_CLASS.get(n)
+                if c:
+                    used_classes.add(c)
             return make_dynamic_prep(n, "к"), n, "к"
-
+        if used_classes is not None and len(candidates) > 1:
+            fresh = [(n, ms) for n, ms in candidates if NOUN_CLASS.get(n) not in used_classes]
+            if fresh:
+                candidates = fresh
         nouns_only = [n for n, _ in candidates]
         p_lem = self._pick_semantic_word(nouns_only, ctx_vec, used_o, temp=0.8)
+        if used_classes is not None:
+            c = NOUN_CLASS.get(p_lem)
+            if c:
+                used_classes.add(c)
         modes = next(ms for n, ms in candidates if n == p_lem)
         mode = random.choice(modes)
         adj_lem = None
         if random.random() < 0.62:
-            adj_lem = self._pick_semantic_word(STORY_ADJS, ctx_vec, used_a, temp=0.75)
+            p_anim = parse_word(p_lem).tag.animacy or "inan"
+            adj_pool = story_adj_pool(p_anim, NOUN_CLASS.get(p_lem))
+            adj_pool = self._filter_adj_tavt(adj_pool, used_o)
+            adj_lem = self._pick_semantic_word(adj_pool, ctx_vec, used_a, temp=0.75)
         phrase = make_dynamic_prep(p_lem, mode, adj_lem)
         if not phrase:
             phrase = make_dynamic_prep(p_lem, modes[0], None)
@@ -1544,69 +1573,95 @@ class ClauseSemanticSynthesizer:
             phrase = make_dynamic_prep(p_lem, "к", None)
         return phrase, p_lem, mode
 
-    def _build_direct_object(self, v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj=None):
-        pool = [n for n in obj_pool if n != exclude_obj] or obj_pool
+    def _build_direct_object(self, v_lem, ctx_vec, obj_pool, used_a, used_o,
+                             exclude_obj=None, used_classes=None):
+        base = [n for n in obj_pool if n != exclude_obj] or obj_pool
+        compat = VERB_CLASS_COMPAT.get(v_lem)
+        pool = [n for n in base if NOUN_CLASS.get(n) in compat] if compat else base
+        if not pool:
+            pool = base
+        if used_classes is not None and len(pool) > 1:
+            fresh = [n for n in pool if NOUN_CLASS.get(n) not in used_classes]
+            if fresh:
+                pool = fresh
         o_lem = self._pick_semantic_word(pool, ctx_vec, used_o, temp=0.7)
         if not o_lem:
             return "", None, "accs"
+        if used_classes is not None:
+            c = NOUN_CLASS.get(o_lem)
+            if c:
+                used_classes.add(c)
         op = parse_word(o_lem)
         case = VERB_CASE_GOVERNMENT.get(v_lem, "accs")
         inf = op.inflect({"sing", case}) or op.inflect({"sing", "accs"})
         word = inf.word if inf else o_lem
+        o_anim = op.tag.animacy or "inan"
         adj_word = ""
         if random.random() < 0.66:
-            a = self._pick_semantic_word(STORY_ADJS, ctx_vec, used_a, temp=0.75)
+            adj_pool = story_adj_pool(o_anim, NOUN_CLASS.get(o_lem))
+            adj_pool = self._filter_adj_tavt(adj_pool, used_o)
+            a = self._pick_semantic_word(adj_pool, ctx_vec, used_a, temp=0.75)
             if a:
-                adj_word = _adj_for_case(
-                    a, case,
-                    gender=(op.tag.gender or "masc"),
-                    animacy=(op.tag.animacy or "inan"),
-                    plural=False
-                )
+                adj_word = _adj_for_case(a, case, gender=(op.tag.gender or "masc"),
+                                         animacy=o_anim, plural=False)
         phrase = f"{adj_word} {word}".strip()
         return phrase, o_lem, case
 
-    def _build_complement(self, v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj=None, force_prep_phrase=False):
+    def _build_complement(self, v_lem, ctx_vec, obj_pool, used_a, used_o,
+                          exclude_obj=None, force_prep_phrase=False, used_classes=None):
         is_intrans = v_lem in INTRANSITIVE_VERBS or v_lem.endswith(("ся", "сь"))
         if is_intrans:
-            prep_phrase, last_obj, _ = self._build_prep_phrase(v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj)
+            prep_phrase, last_obj, _ = self._build_prep_phrase(
+                v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj, used_classes=used_classes
+            )
             return "", prep_phrase, last_obj
-
-        obj_phrase, last_obj, _ = self._build_direct_object(v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj)
+        obj_phrase, last_obj, _ = self._build_direct_object(
+            v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj, used_classes=used_classes
+        )
         prep_phrase = ""
-        if force_prep_phrase or random.random() < 0.28:
-            prep_phrase, _, _ = self._build_prep_phrase(v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj=last_obj)
+        # ФИКС 1: для переходных глаголов предлог добавляется только если глагол объявил валентность
+        if v_lem in VERB_PREP_MODES and (force_prep_phrase or random.random() < 0.28):
+            prep_phrase, _, _ = self._build_prep_phrase(
+                v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj=last_obj, used_classes=used_classes
+            )
         return obj_phrase, prep_phrase, last_obj
 
     def _build_main_clause(self, subj_word, subj_gender, is_pronoun, ctx_vec, obj_pool,
                            used_v, used_a, used_o, force_prep_front=False, force_adj_subj=False,
-                           exclude_v=None, exclude_obj=None):
+                           exclude_v=None, exclude_obj=None, used_classes=None):
         cand_v = [v for v in STORY_VERBS if v != exclude_v] or STORY_VERBS
+        if force_prep_front:
+            intrans_cand = [v for v in cand_v if v in INTRANSITIVE_VERBS or v.endswith(("ся", "сь"))]
+            if intrans_cand:
+                cand_v = intrans_cand
         v_lem = self._pick_semantic_word(cand_v, ctx_vec, used_v, temp=0.7)
         if not v_lem:
             v_lem = "исследовать"
-
         obj_phrase, prep_phrase, last_obj = self._build_complement(
             v_lem, ctx_vec, obj_pool, used_a, used_o,
-            exclude_obj=exclude_obj, force_prep_phrase=force_prep_front
+            exclude_obj=exclude_obj, force_prep_phrase=force_prep_front,
+            used_classes=used_classes
         )
-
         is_intrans = v_lem in INTRANSITIVE_VERBS or v_lem.endswith(("ся", "сь"))
         if is_intrans and not prep_phrase:
-            prep_phrase, last_obj, _ = self._build_prep_phrase(v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj)
+            prep_phrase, last_obj, _ = self._build_prep_phrase(
+                v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj, used_classes=used_classes
+            )
         if (not is_intrans) and not obj_phrase:
-            obj_phrase, last_obj, _ = self._build_direct_object(v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj)
-
+            obj_phrase, last_obj, _ = self._build_direct_object(
+                v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj, used_classes=used_classes
+            )
         verb_word = inflect_past_verb(v_lem, subj_gender)
-
         subj_part = subj_word
         if not is_pronoun and (force_adj_subj or random.random() < 0.58):
-            a = self._pick_semantic_word(STORY_ADJS, ctx_vec, used_a, temp=0.75)
+            subj_anim = parse_word(subj_word).tag.animacy or "inan"
+            adj_pool = story_adj_pool(subj_anim, NOUN_CLASS.get(subj_word))
+            adj_pool = self._filter_adj_tavt(adj_pool, used_o)
+            a = self._pick_semantic_word(adj_pool, ctx_vec, used_a, temp=0.75)
             if a:
                 adj_w = _adj_for_case(a, "nomn", subj_gender)
                 if adj_w:
                     subj_part = f"{adj_w} {subj_word}"
-
         if is_intrans:
             if prep_phrase and (force_prep_front or random.random() < 0.32):
                 text = f"{prep_phrase} {subj_part} {verb_word}"
@@ -1624,43 +1679,40 @@ class ClauseSemanticSynthesizer:
             else:
                 text = f"{subj_part} {verb_word} {obj_phrase}"
                 started_prep = False
-
-        return text.strip(), {
-            "v": v_lem,
-            "last_obj": last_obj,
-            "started_prep": started_prep
-        }
+        return text.strip(), {"v": v_lem, "last_obj": last_obj, "started_prep": started_prep}
 
     def _build_predicate_only(self, v_lem, subj_gender, ctx_vec, obj_pool,
                               used_a, used_o, as_infinitive=False,
-                              exclude_obj=None, prefer_prep_front=False):
+                              exclude_obj=None, prefer_prep_front=False,
+                              used_classes=None):
         obj_phrase, prep_phrase, last_obj = self._build_complement(
             v_lem, ctx_vec, obj_pool, used_a, used_o,
             exclude_obj=exclude_obj,
-            force_prep_phrase=(not as_infinitive and prefer_prep_front)
+            force_prep_phrase=(not as_infinitive and prefer_prep_front),
+            used_classes=used_classes
         )
         is_intrans = v_lem in INTRANSITIVE_VERBS or v_lem.endswith(("ся", "сь"))
         verb_word = v_lem if as_infinitive else inflect_past_verb(v_lem, subj_gender)
-
         if is_intrans:
             if not prep_phrase:
-                prep_phrase, last_obj, _ = self._build_prep_phrase(v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj)
+                prep_phrase, last_obj, _ = self._build_prep_phrase(
+                    v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj, used_classes=used_classes
+                )
             if not prep_phrase:
                 return "", None
             if (not as_infinitive) and (prefer_prep_front or random.random() < 0.30):
                 return f"{prep_phrase} {verb_word}", last_obj
             return f"{verb_word} {prep_phrase}", last_obj
-
         if not obj_phrase:
-            obj_phrase, last_obj, _ = self._build_direct_object(v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj)
+            obj_phrase, last_obj, _ = self._build_direct_object(
+                v_lem, ctx_vec, obj_pool, used_a, used_o, exclude_obj, used_classes=used_classes
+            )
         if not obj_phrase:
             return "", None
-
         if as_infinitive:
             if prep_phrase:
                 return f"{verb_word} {obj_phrase} {prep_phrase}", last_obj
             return f"{verb_word} {obj_phrase}", last_obj
-
         if prep_phrase and (prefer_prep_front or random.random() < 0.30):
             return f"{prep_phrase} {verb_word} {obj_phrase}", last_obj
         if prep_phrase:
@@ -1675,13 +1727,10 @@ class ClauseSemanticSynthesizer:
                 break
         if not hero:
             hero = query_lemmas[-1] if query_lemmas else "робот"
-
         p_hero = parse_word(hero)
         h_gender = p_hero.tag.gender or "masc"
         pronoun = "она" if h_gender == "femn" else ("оно" if h_gender == "neut" else "он")
-
         ctx_vec = self.vectorize_lemmas(query_lemmas)
-
         extracted_pool = []
         for t in relevant_texts:
             for w in clean_words(t):
@@ -1696,24 +1745,23 @@ class ClauseSemanticSynthesizer:
                 obj_pool.append(n)
         if not obj_pool:
             obj_pool = ["орбита", "планета", "спутник", "звезда", "корабль", "горизонт"]
-
         used_v, used_a, used_o = set(), set(), set()
+        used_classes = set()
+        used_o.add(hero)  # чтобы прилагательные не повторяли основу героя
         num_sentences = random.randint(7, 10)
-        coords_conj = [", и ", ", но ", ", а затем ", ", пока "]
+        coords_conj = [", и ", ", но ", ", а затем "]
         subj_conj = [", и ", ", но ", ", а "]
-
+        story_conj_counts = {}
         story_sentences = []
         last_object = None
         prev_start_word = ""
         prev_start_was_pron = False
-
         for i in range(num_sentences):
             if last_object and last_object in self.word2idx and self.trained:
                 ctx_vec = 0.65 * ctx_vec + 0.35 * self.E_norm[self.word2idx[last_object]]
                 norm = np.linalg.norm(ctx_vec)
                 if norm > 0:
                     ctx_vec /= norm
-
             if i == 0:
                 subj, is_pron, s_gen = hero, False, h_gender
             else:
@@ -1726,7 +1774,6 @@ class ClauseSemanticSynthesizer:
                     subj, is_pron, s_gen = pronoun, True, h_gender
                 else:
                     subj, is_pron, s_gen = hero, False, h_gender
-
             force_prep_front = False
             force_adj_subj = False
             if i > 0:
@@ -1741,18 +1788,17 @@ class ClauseSemanticSynthesizer:
                         force_prep_front = True
                     else:
                         force_adj_subj = True
-
             main_text, info = self._build_main_clause(
                 subj, s_gen, is_pron, ctx_vec, obj_pool,
                 used_v, used_a, used_o,
                 force_prep_front=force_prep_front,
-                force_adj_subj=force_adj_subj
+                force_adj_subj=force_adj_subj,
+                used_classes=used_classes
             )
             sentence_text = main_text
             last_v = info["v"]
             if info["last_obj"]:
                 last_object = info["last_obj"]
-
             r_ext = random.random()
             ext_count = 0
             if r_ext < 0.82:
@@ -1761,58 +1807,73 @@ class ClauseSemanticSynthesizer:
                 ext_count += 1
             if r_ext < 0.18:
                 ext_count += 1
-
             used_ext_types = set()
             for ext_idx in range(ext_count):
                 types = ["coord_same", "purpose", "where", "new_subj"]
                 weights = [40, 22, 18, 20]
-                if "purpose" in used_ext_types:
+                if "purpose" in used_ext_types or story_conj_counts.get("чтобы", 0) >= 3:
                     weights[1] = 0
                 if "where" in used_ext_types:
                     weights[2] = 10
+                if sum(weights) <= 0:
+                    break
                 ext_type = random.choices(types, weights=weights, k=1)[0]
                 used_ext_types.add(ext_type)
-
                 if ext_type == "coord_same":
                     cand_v = [v for v in STORY_VERBS if v != last_v] or STORY_VERBS
                     v2 = self._pick_semantic_word(cand_v, ctx_vec, used_v, temp=0.7)
                     pred2, obj2 = self._build_predicate_only(
                         v2, s_gen, ctx_vec, obj_pool, used_a, used_o,
-                        as_infinitive=False, exclude_obj=last_object
+                        as_infinitive=False, exclude_obj=last_object,
+                        used_classes=used_classes
                     )
                     if pred2:
-                        sentence_text += f"{random.choice(coords_conj)}{pred2}"
+                        allowed_conj = coords_conj
+                        if story_conj_counts.get("а затем", 0) >= 2:
+                            allowed_conj = [c for c in coords_conj if c != ", а затем "]
+                        if not allowed_conj:
+                            allowed_conj = [", и "]
+                        conj = random.choice(allowed_conj)
+                        if conj == ", а затем ":
+                            story_conj_counts["а затем"] = story_conj_counts.get("а затем", 0) + 1
+                        sentence_text += f"{conj}{pred2}"
                         last_v = v2
                         if obj2:
                             last_object = obj2
-
                 elif ext_type == "purpose":
                     cand_v = [v for v in STORY_VERBS if v != last_v] or STORY_VERBS
                     v2 = self._pick_semantic_word(cand_v, ctx_vec, used_v, temp=0.7)
                     pred2, obj2 = self._build_predicate_only(
                         v2, s_gen, ctx_vec, obj_pool, used_a, used_o,
-                        as_infinitive=True, exclude_obj=last_object
+                        as_infinitive=True, exclude_obj=last_object,
+                        used_classes=used_classes
                     )
                     if pred2:
                         sentence_text += f", чтобы {pred2}"
+                        story_conj_counts["чтобы"] = story_conj_counts.get("чтобы", 0) + 1
                         last_v = v2
                         if obj2:
                             last_object = obj2
-
                 elif ext_type == "where":
-                    cand_v = [v for v in STORY_VERBS if v != last_v] or STORY_VERBS
+                    WHERE_CLASSES = {"PLANET", "COSMIC", "STRUCTURE"}
+                    prev_cls = NOUN_CLASS.get(last_object) if last_object else None
+                    if prev_cls not in WHERE_CLASSES:
+                        # локальная привязка к предыдущему объекту невозможна — пропускаем
+                        continue
+                    intrans_cand = [v for v in STORY_VERBS if v != last_v and (v in INTRANSITIVE_VERBS or v.endswith(("ся", "сь")))]
+                    cand_v = intrans_cand if intrans_cand else ([v for v in STORY_VERBS if v != last_v] or STORY_VERBS)
                     v2 = self._pick_semantic_word(cand_v, ctx_vec, used_v, temp=0.7)
                     pred2, obj2 = self._build_predicate_only(
                         v2, s_gen, ctx_vec, obj_pool, used_a, used_o,
                         as_infinitive=False, exclude_obj=last_object,
-                        prefer_prep_front=(random.random() < 0.6)
+                        prefer_prep_front=(random.random() < 0.6),
+                        used_classes=used_classes
                     )
                     if pred2:
                         sentence_text += f", где {pred2}"
                         last_v = v2
                         if obj2:
                             last_object = obj2
-
                 elif ext_type == "new_subj":
                     if last_object and ("anim" in parse_word(last_object).tag) and random.random() < 0.5:
                         sub2, pron2 = last_object, False
@@ -1825,7 +1886,8 @@ class ClauseSemanticSynthesizer:
                         sub2, gen2, pron2, ctx_vec, obj_pool,
                         used_v, used_a, used_o,
                         force_adj_subj=(sub2 == hero and random.random() < 0.5),
-                        exclude_v=last_v, exclude_obj=last_object
+                        exclude_v=last_v, exclude_obj=last_object,
+                        used_classes=used_classes
                     )
                     if clause2:
                         c2_low = clause2[0].lower() + clause2[1:]
@@ -1833,18 +1895,15 @@ class ClauseSemanticSynthesizer:
                         last_v = info2["v"]
                         if info2["last_obj"]:
                             last_object = info2["last_obj"]
-
             final_sentence = sentence_text[0].upper() + sentence_text[1:] + "."
             story_sentences.append(final_sentence)
-
             first_toks = clean_words(final_sentence)
             prev_start_word = first_toks[0] if first_toks else ""
             prev_start_was_pron = prev_start_word in ("он", "она", "оно", "они")
-
         return " ".join(story_sentences)
 
 # ==========================================
-# 3.5. ДИАЛОГОВЫЙ СЛОЙ (МАЛЫЙ РАЗГОВОР, ИНТЕНТЫ)
+# 3.5. ДИАЛОГОВЫЙ СЛОЙ
 # ==========================================
 SMALLTALK_PATTERNS = [
     ("more_detail", [
@@ -2009,7 +2068,7 @@ def fact_matches_query(fact, q_key_set):
     return False
 
 # ==========================================
-# 4. ДВИЖОК ЗНАНИЙ И ПОИСКА
+# 4. ДВИЖОК
 # ==========================================
 class DeepMindEngine:
     def __init__(self):
@@ -2037,12 +2096,10 @@ class DeepMindEngine:
                     memories.extend([(l.strip(), tag) for l in f if l.strip()])
         if not memories or not query_lemmas:
             return []
-
         q_set = set(query_lemmas)
         doc_lemmas = [[get_lemma(w) for w in clean_words(m) if w not in STOP_WORDS] for m, _ in memories]
         all_lems = sorted(list(q_set | {l for d in doc_lemmas for l in d}))
         vocab_sz, num_docs = len(all_lems), len(memories)
-
         idf = np.array([np.log((num_docs + 1) / (sum(1 for d in doc_lemmas if l in d) + 1)) + 1.0 for l in all_lems])
         q_vec = np.zeros(vocab_sz)
         for l in query_lemmas:
@@ -2051,7 +2108,6 @@ class DeepMindEngine:
         q_norm = np.linalg.norm(q_vec)
         if q_norm == 0:
             return []
-
         scored = []
         for i, (mem, tag) in enumerate(memories):
             dlems = doc_lemmas[i]
@@ -2064,12 +2120,10 @@ class DeepMindEngine:
             d_norm = np.linalg.norm(d_vec)
             if d_norm > 0:
                 sim = float(np.dot(q_vec, d_vec) / (q_norm * d_norm))
-
                 subj_lems = article_subject_lemmas(mem)
                 def_head = article_definition_head_noun(mem)
                 def_nom = article_definition_nom_lemmas(mem)
                 def_all = article_definition_lemmas(mem)
-
                 if q_set & subj_lems:
                     sim += 0.85
                 elif def_head and def_head in q_set:
@@ -2080,10 +2134,8 @@ class DeepMindEngine:
                     sim += 0.15
                 elif q_set & set(dlems):
                     sim += 0.10
-
                 if sim > 0.05:
                     scored.append((sim, mem, tag))
-
         scored.sort(key=lambda x: x[0], reverse=True)
         return scored[:top_k]
 
@@ -2197,7 +2249,6 @@ class DeepMindEngine:
         exclude_set = set(exclude_texts or [])
         q_set = set(clean_topic)
         ctx_vec = self.synthesizer.vectorize_lemmas(clean_topic)
-
         candidates = []
         for t in self.get_all_texts():
             if t in exclude_set:
@@ -2207,26 +2258,21 @@ class DeepMindEngine:
                 continue
             if subj_lems & q_set:
                 continue
-
             sim = 0.0
             if np.linalg.norm(ctx_vec) > 0:
                 t_vec = self.synthesizer.vectorize_lemmas(list(subj_lems))
                 if np.linalg.norm(t_vec) > 0:
                     sim = float(np.dot(ctx_vec, t_vec))
-
             def_all = article_definition_lemmas(t)
             doc_lems = {get_lemma(w) for w in clean_words(t) if w not in STOP_WORDS}
-
             boost = 0.0
             if q_set & def_all:
                 boost += 0.45
             elif q_set & doc_lems:
                 boost += 0.15
-
             total = sim + boost
             if total >= 0.22:
                 candidates.append((total, t, subj_lems))
-
         candidates.sort(key=lambda x: x[0], reverse=True)
         return candidates[:top_n]
 
@@ -2332,7 +2378,6 @@ class DeepMindEngine:
                 else:
                     adv_imp = sw(["радостно", "интересно", "приятно", "комфортно", "весело", "любопытно", "спокойно"], 1.0)
                     parts.append(f"мне {adv_imp}")
-
                 if random.random() < 0.65:
                     v_inf = sw(["обсудить", "разобрать", "изучить", "узнать"], 1.0)
                     if ctx_lemmas:
@@ -2370,7 +2415,6 @@ class DeepMindEngine:
                     cont.append(f"готов разобрать {sw(['новую тему', 'следующий вопрос', 'интересную статью'], 1.0)}")
                 else:
                     cont.append(f"рад {v_inf}")
-
                 imp_choice = sw(["спрашивать", "обращаться", "писать", "продолжать", "задавать"], 1.0)
                 if imp_choice == "спрашивать":
                     imp = self._inflect_form("спрашивать", {"impr", "sing"})
@@ -2388,7 +2432,6 @@ class DeepMindEngine:
                 else:
                     imp = self._inflect_form("задавать", {"impr", "sing"})
                     cont.append(f"{imp} {sw(['новые вопросы', 'вопросы по базе', 'интересные вопросы'], 1.0)}")
-
                 if random.random() < 0.5:
                     if ctx_lemmas:
                         cont.append(f"тема «{ctx_lemmas[0]}» всегда доступна для продолжения")
@@ -2462,7 +2505,6 @@ class DeepMindEngine:
                     acc_noun = sw(["разговор", "диалог", "обсуждение", "работа"], 1.0)
                     np = self._np_acc(acc_noun)
                     parts.append(f"настроен на {np}")
-
                 if ctx_lemmas and random.random() < 0.55:
                     topic = ctx_lemmas[0]
                     parts.append(f"продолжим тему «{topic}»")
@@ -2557,21 +2599,17 @@ class DeepMindEngine:
             "help_request", "thanks", "farewell", "greeting", "deny"
         ]
         primary = next((i for i in priority if i in intents), intents[0] if intents else "unknown")
-
         if primary in ("smalltalk_invite", "any_topic", "opinion", "affirm"):
             badge, ans, _ = self.expand_topic_response(self.valid_context_topic() or [], mode=primary)
             return badge, ans
-
         if primary in ("more_detail", "more_any"):
             badge, ans, _ = self.expand_topic_response(self.valid_context_topic() or [], mode=primary)
             return badge, ans
-
         if primary in (
             "how_are_you", "who_are_you", "what_can_you_do",
             "help_request", "thanks", "farewell", "greeting", "deny"
         ):
             return "Диалог", self._synthesize_smalltalk(primary)
-
         return "Диалог", self._synthesize_smalltalk("unknown")
 
     def expand_topic_response(self, topic_lemmas, mode="more_any"):
@@ -2579,12 +2617,10 @@ class DeepMindEngine:
             return "Система", "Подожди секунду, я индексирую смысловые фрагменты базы знаний...", False
         if not self.synthesizer.trained:
             return "Система", "Моя база знаний пока пуста — нажми «+ Импорт» в верхней панели!", False
-
         clean_topic = []
         for l in (topic_lemmas or []):
             if l and l not in QUERY_STOP_WORDS and l not in PRONOUNS and l not in clean_topic:
                 clean_topic.append(l)
-
         prev = getattr(self, "last_response_text", "") or ""
 
         def accept(cand):
@@ -2593,7 +2629,6 @@ class DeepMindEngine:
         if clean_topic:
             q_set = set(clean_topic)
             hits = self.search_tfidf(clean_topic, top_k=8)
-
             primary_texts = []
             seen = set()
             for sc, mem, tag in hits:
@@ -2604,7 +2639,6 @@ class DeepMindEngine:
                     primary_texts.append(mem)
                 if len(primary_texts) >= 2:
                     break
-
             if primary_texts:
                 synth = self.synthesizer.recombine_fact_response(
                     clean_topic, primary_texts, expand_mode=True, unseen_only=True
@@ -2612,7 +2646,6 @@ class DeepMindEngine:
                 if accept(synth):
                     self.context_topic_lemmas = clean_topic[:5]
                     return "База знаний • продолжение", synth, True
-
                 synth_alt = self.synthesizer.recombine_fact_response(
                     clean_topic, primary_texts, expand_mode=True,
                     unseen_only=False, allow_repeat_paraphrase=True
@@ -2620,7 +2653,6 @@ class DeepMindEngine:
                 if accept(synth_alt) and synth_alt != synth:
                     self.context_topic_lemmas = clean_topic[:5]
                     return "База знаний • подробнее", synth_alt, True
-
             related = self._find_related_texts(clean_topic, exclude_texts=primary_texts, top_n=4)
             for sim, rel_text, rel_lems in related:
                 rel_list = list(rel_lems)
@@ -2630,7 +2662,6 @@ class DeepMindEngine:
                 if accept(synth_rel):
                     self.context_topic_lemmas = rel_list[:5]
                     return "База знаний • смежная тема", synth_rel, True
-
             for sc, mem, tag in hits:
                 if mem in primary_texts:
                     continue
@@ -2640,13 +2671,11 @@ class DeepMindEngine:
                 if accept(synth_other):
                     self.context_topic_lemmas = clean_topic[:5]
                     return "База знаний • смежная тема", synth_other, True
-
         new_topic = self._pick_random_topic_lemmas(exclude=set(clean_topic))
         if new_topic:
             badge, ans = self.generate_response(new_topic, is_story=False)
             if accept(ans):
                 return badge, ans, True
-
         return "Диалог", self._synthesize_smalltalk("ack"), False
 
     def generate_response(self, query_lemmas, is_story=False):
@@ -2654,10 +2683,8 @@ class DeepMindEngine:
             return "Система", "Подожди секунду, я индексирую смысловые фрагменты базы знаний..."
         if not self.synthesizer.trained:
             return "Система", "Моя база знаний пока пуста — нажми «+ Импорт» в верхней панели!"
-
         hits = self.search_tfidf(query_lemmas, top_k=6)
         key_nouns_adjs = [w for w in query_lemmas if parse_word(w).tag.POS in ("NOUN", "ADJF")]
-
         if is_story:
             topic_for_story = key_nouns_adjs or query_lemmas
             relevant_texts = [h[1] for h in hits[:6]]
@@ -2665,30 +2692,24 @@ class DeepMindEngine:
             if topic_for_story:
                 self.context_topic_lemmas = topic_for_story[:5]
             return "Творческий синтез", story
-
         if not hits:
             nearest = self._find_nearest_topics(query_lemmas)
             q_text = ", ".join(dict.fromkeys(query_lemmas))[:80]
             if nearest:
                 return "Размышление", f"Точной статьи про «{q_text}» нет. Ближайшие темы в базе: {', '.join(nearest)}."
             return "Размышление", f"В базе нет информации про «{q_text}»."
-
         main_fact, tag = hits[0][1].strip(), hits[0][2]
         q_key_set = set(key_nouns_adjs) or set(query_lemmas)
-
         if not fact_matches_query(main_fact, q_key_set):
             for score, mem, htag in hits[1:]:
                 if fact_matches_query(mem, q_key_set):
                     main_fact, tag = mem.strip(), htag
                     break
-
         fact_lemmas = {get_lemma(w) for w in clean_words(main_fact)}
         missing_words = [w for w in key_nouns_adjs if w not in fact_lemmas]
-
         prefix = ""
         if missing_words and len(key_nouns_adjs) >= 2:
             prefix = "ℹ️ Точной статьи по всем словам нет, но я собрал ответ из ближайших смысловых фрагментов:\n\n"
-
         relevant_texts = [main_fact]
         seen = {main_fact}
         top_score = hits[0][0]
@@ -2701,7 +2722,6 @@ class DeepMindEngine:
             if subj_lems & q_key_set:
                 relevant_texts.append(mem)
                 seen.add(mem)
-
         synthesized = self.synthesizer.recombine_fact_response(key_nouns_adjs or query_lemmas, relevant_texts)
         topic_to_save = key_nouns_adjs or query_lemmas
         if topic_to_save:
@@ -2728,10 +2748,7 @@ class DeepMindEngine:
         h = self.load_chat_history()
         h.append({
             "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "user": u,
-            "ai": a,
-            "badge": badge,
-            "topic": self.context_topic_lemmas
+            "user": u, "ai": a, "badge": badge, "topic": self.context_topic_lemmas
         })
         with open(history_file, "w", encoding="utf-8") as f:
             json.dump(h[-300:], f, ensure_ascii=False, indent=2)
@@ -2781,7 +2798,6 @@ class DeepMindEngine:
         else:
             data = json.loads(raw)
             inc = data["facts"] if isinstance(data, dict) and "facts" in data else list(data)
-
         added = sum(1 for f in inc if f and self.save_line(public_file, str(f).strip()))
         if added > 0:
             self.is_busy = True
@@ -2790,73 +2806,37 @@ class DeepMindEngine:
         return added, len(inc)
 
 # ==========================================
-# 5. ТЕМЫ И СОВРЕМЕННЫЙ ИНТЕРФЕЙС
+# 5. ТЕМЫ И ИНТЕРФЕЙС
 # ==========================================
 PALETTES = {
     "dark": {
-        "bg_main": "#0B1220",
-        "bg_surface": "#0F172A",
-        "bg_input": "#1B2742",
-        "border": "#22304A",
-        "accent": "#4F8CFF",
-        "accent_hover": "#6B9FFF",
-        "emerald": "#22C55E",
-        "emerald_hover": "#16A34A",
-        "teal": "#0D9488",
-        "teal_hover": "#0F766E",
-        "amber": "#F59E0B",
-        "danger": "#EF4444",
-        "text_main": "#F1F5F9",
-        "text_muted": "#94A3B8",
-        "text_dim": "#64748B",
-        "chip_bg": "#17223B",
-        "chip_hover": "#24324F",
-        "bubble_user": "#1D3A6E",
-        "bubble_user_border": "#2A4F8F",
-        "bubble_ai": "#16233E",
-        "bubble_ai_border": "#22314F",
-        "badge_fact_bg": "#064E3B",
-        "badge_fact_fg": "#34D399",
-        "badge_story_bg": "#3B0764",
-        "badge_story_fg": "#C4B5FD",
-        "badge_other_bg": "#1E3A8A",
-        "badge_other_fg": "#93C5FD",
-        "scroll_bg": "#24324F",
-        "scroll_trough": "#0F172A",
-        "scroll_active": "#334155",
+        "bg_main": "#0B1220", "bg_surface": "#0F172A", "bg_input": "#1B2742",
+        "border": "#22304A", "accent": "#4F8CFF", "accent_hover": "#6B9FFF",
+        "emerald": "#22C55E", "emerald_hover": "#16A34A", "teal": "#0D9488",
+        "teal_hover": "#0F766E", "amber": "#F59E0B", "danger": "#EF4444",
+        "text_main": "#F1F5F9", "text_muted": "#94A3B8", "text_dim": "#64748B",
+        "chip_bg": "#17223B", "chip_hover": "#24324F",
+        "bubble_user": "#1D3A6E", "bubble_user_border": "#2A4F8F",
+        "bubble_ai": "#16233E", "bubble_ai_border": "#22314F",
+        "badge_fact_bg": "#064E3B", "badge_fact_fg": "#34D399",
+        "badge_story_bg": "#3B0764", "badge_story_fg": "#C4B5FD",
+        "badge_other_bg": "#1E3A8A", "badge_other_fg": "#93C5FD",
+        "scroll_bg": "#24324F", "scroll_trough": "#0F172A", "scroll_active": "#334155",
         "placeholder": "#64748B",
     },
     "light": {
-        "bg_main": "#F3F5FA",
-        "bg_surface": "#FFFFFF",
-        "bg_input": "#FFFFFF",
-        "border": "#DCE3EF",
-        "accent": "#2563EB",
-        "accent_hover": "#1D4ED8",
-        "emerald": "#059669",
-        "emerald_hover": "#047857",
-        "teal": "#0F766E",
-        "teal_hover": "#115E59",
-        "amber": "#D97706",
-        "danger": "#DC2626",
-        "text_main": "#0F172A",
-        "text_muted": "#64748B",
-        "text_dim": "#94A3B8",
-        "chip_bg": "#EEF2F8",
-        "chip_hover": "#E2E8F0",
-        "bubble_user": "#DBEAFE",
-        "bubble_user_border": "#BFDBFE",
-        "bubble_ai": "#FFFFFF",
-        "bubble_ai_border": "#E2E8F0",
-        "badge_fact_bg": "#D1FAE5",
-        "badge_fact_fg": "#047857",
-        "badge_story_bg": "#EDE9FE",
-        "badge_story_fg": "#6D28D9",
-        "badge_other_bg": "#DBEAFE",
-        "badge_other_fg": "#1D4ED8",
-        "scroll_bg": "#CBD5E1",
-        "scroll_trough": "#F3F5FA",
-        "scroll_active": "#94A3B8",
+        "bg_main": "#F3F5FA", "bg_surface": "#FFFFFF", "bg_input": "#FFFFFF",
+        "border": "#DCE3EF", "accent": "#2563EB", "accent_hover": "#1D4ED8",
+        "emerald": "#059669", "emerald_hover": "#047857", "teal": "#0F766E",
+        "teal_hover": "#115E59", "amber": "#D97706", "danger": "#DC2626",
+        "text_main": "#0F172A", "text_muted": "#64748B", "text_dim": "#94A3B8",
+        "chip_bg": "#EEF2F8", "chip_hover": "#E2E8F0",
+        "bubble_user": "#DBEAFE", "bubble_user_border": "#BFDBFE",
+        "bubble_ai": "#FFFFFF", "bubble_ai_border": "#E2E8F0",
+        "badge_fact_bg": "#D1FAE5", "badge_fact_fg": "#047857",
+        "badge_story_bg": "#EDE9FE", "badge_story_fg": "#6D28D9",
+        "badge_other_bg": "#DBEAFE", "badge_other_fg": "#1D4ED8",
+        "scroll_bg": "#CBD5E1", "scroll_trough": "#F3F5FA", "scroll_active": "#94A3B8",
         "placeholder": "#94A3B8",
     }
 }
@@ -2867,11 +2847,9 @@ class MindAIApp:
         self.root.title("MindAI Studio — Локальный ИИ-движок")
         self.root.geometry("1120x760")
         self.root.minsize(980, 620)
-
         self.theme_name = self._load_theme()
         self.P = PALETTES[self.theme_name]
         self.root.configure(bg=self.P["bg_main"])
-
         self.messages = []
         self._btns = []
         self._msg_widgets = []
@@ -2883,7 +2861,6 @@ class MindAIApp:
         self.placeholder_active = False
         self.placeholder_text = "Спроси что-нибудь или попроси придумать историю..."
         self._logo_photos = {}
-
         self.engine = DeepMindEngine()
         self._setup_ui()
         self.apply_theme()
@@ -2891,12 +2868,10 @@ class MindAIApp:
         self.root.update_idletasks()
         self.rebuild_all_messages(scroll_bottom=True)
         self._ui_ready = True
-
         _apply_window_icon(self.root, self.theme_name)
         _set_titlebar_theme(self.root, self.theme_name == "dark")
         self.root.after(100, lambda: _apply_window_icon(self.root, self.theme_name))
         self.root.after(150, lambda: _set_titlebar_theme(self.root, self.theme_name == "dark"))
-
         if self.engine.needs_training:
             self._status_state = "amber"
             self.status_dot.config(fg=self.P["amber"])
@@ -2960,43 +2935,32 @@ class MindAIApp:
     def _apply_button_style(self, btn, role):
         normal, hover, fg = self._style_for_role(role)
         try:
-            btn.config(
-                bg=normal, fg=fg,
-                activebackground=hover, activeforeground=fg,
-                highlightthickness=0, bd=0, relief=tk.FLAT
-            )
+            btn.config(bg=normal, fg=fg, activebackground=hover, activeforeground=fg,
+                       highlightthickness=0, bd=0, relief=tk.FLAT)
             btn.bind("<Enter>", lambda e, b=btn, h=hover: b.config(bg=h))
             btn.bind("<Leave>", lambda e, b=btn, n=normal: b.config(bg=n))
         except tk.TclError:
             pass
 
     def _make_btn(self, parent, text, cmd, role, padx=10, pady=6, font_size=9):
-        btn = tk.Button(
-            parent, text=text, command=cmd,
-            font=("Segoe UI", font_size, "bold"),
-            bd=0, relief=tk.FLAT, cursor="hand2",
-            padx=padx, pady=pady, highlightthickness=0
-        )
+        btn = tk.Button(parent, text=text, command=cmd, font=("Segoe UI", font_size, "bold"),
+                        bd=0, relief=tk.FLAT, cursor="hand2", padx=padx, pady=pady, highlightthickness=0)
         self._btns.append((btn, role))
         self._apply_button_style(btn, role)
         return btn
 
     def _setup_ui(self):
         P = self.P
-
         self.header = tk.Frame(self.root, bg=P["bg_surface"])
         self.header.pack(fill=tk.X, side=tk.TOP)
         self.header.pack_propagate(True)
-
         self._header_frames = [self.header]
         left = tk.Frame(self.header, bg=P["bg_surface"])
         left.pack(side=tk.LEFT, padx=18, pady=(10, 12))
         self._header_frames.append(left)
-
         title_row = tk.Frame(left, bg=P["bg_surface"])
         title_row.pack(anchor="w")
         self._header_frames.append(title_row)
-
         scale = self._dpi_scale()
         logo_px = max(32, int(round(44 * scale)))
         self._logo_px = logo_px
@@ -3007,7 +2971,6 @@ class MindAIApp:
                 self._logo_photos[th] = tk.PhotoImage(file=pth)
             except Exception:
                 self._logo_photos[th] = None
-
         logo_photo = self._logo_photos.get(self.theme_name) or self._logo_photos.get("dark") or self._logo_photos.get("light")
         if logo_photo is not None:
             self.logo_lbl = tk.Label(title_row, image=logo_photo, bg=P["bg_surface"], bd=0)
@@ -3015,28 +2978,22 @@ class MindAIApp:
         else:
             self.logo_lbl = tk.Label(title_row, text="◈", font=("Segoe UI", 20, "bold"), bg=P["bg_surface"], fg=P["accent"])
             self.logo_lbl.pack(side=tk.LEFT, padx=(0, 8))
-
         self.title_lbl = tk.Label(title_row, text="MindAI", font=("Segoe UI", 18, "bold"), bg=P["bg_surface"], fg=P["text_main"])
         self.title_lbl.pack(side=tk.LEFT)
         self.studio_badge = tk.Label(title_row, text="STUDIO", font=("Segoe UI", 8, "bold"), bg=P["accent"], fg="#FFFFFF", padx=7, pady=2)
         self.studio_badge.pack(side=tk.LEFT, padx=(8, 0))
-
         self.subtitle_lbl = tk.Label(left, text="локальный ИИ-движок • синтез фактов, историй и диалог", font=("Segoe UI", 9), bg=P["bg_surface"], fg=P["text_muted"])
         self.subtitle_lbl.pack(anchor="w", pady=(2, 3))
-
         stat_row = tk.Frame(left, bg=P["bg_surface"])
         stat_row.pack(anchor="w")
         self._header_frames.append(stat_row)
-
         self.status_dot = tk.Label(stat_row, text="●", font=("Segoe UI", 9), bg=P["bg_surface"], fg=P["amber"])
         self.status_dot.pack(side=tk.LEFT)
         self.stats_lbl = tk.Label(stat_row, text="Индексация базы...", font=("Segoe UI", 9), bg=P["bg_surface"], fg=P["text_muted"])
         self.stats_lbl.pack(side=tk.LEFT, padx=(5, 0))
-
         right = tk.Frame(self.header, bg=P["bg_surface"])
         right.pack(side=tk.RIGHT, padx=16, pady=(12, 12))
         self._header_frames.append(right)
-
         self.theme_btn = self._make_btn(right, "☀ Светлая", self.toggle_theme, "theme", padx=10, pady=6)
         self.theme_btn.pack(side=tk.RIGHT, padx=(8, 0))
         self.clear_btn = self._make_btn(right, "✕ Очистить", self.clear_chat, "muted", padx=9)
@@ -3049,39 +3006,28 @@ class MindAIApp:
         self.export_btn.pack(side=tk.RIGHT, padx=(6, 0))
         self.import_btn = self._make_btn(right, "＋ Импорт", self.import_facts_ui, "emerald", padx=9)
         self.import_btn.pack(side=tk.RIGHT, padx=(6, 0))
-
         self.header_divider = tk.Frame(self.root, bg=P["border"], height=1)
         self.header_divider.pack(fill=tk.X, side=tk.TOP)
-
         self.bottom_outer = tk.Frame(self.root, bg=P["bg_surface"], pady=12)
         self.bottom_outer.pack(fill=tk.X, side=tk.BOTTOM)
-
-        self.input_box = tk.Frame(
-            self.bottom_outer, bg=P["bg_input"], padx=14, pady=4,
-            highlightthickness=1, highlightbackground=P["border"], highlightcolor=P["accent"]
-        )
+        self.input_box = tk.Frame(self.bottom_outer, bg=P["bg_input"], padx=14, pady=4,
+                                  highlightthickness=1, highlightbackground=P["border"], highlightcolor=P["accent"])
         self.input_box.pack(fill=tk.X, padx=20)
-
-        self.entry = tk.Entry(
-            self.input_box, font=("Segoe UI", 12),
-            bg=P["bg_input"], fg=P["text_main"],
-            insertbackground=P["text_main"], relief=tk.FLAT, bd=0, highlightthickness=0
-        )
+        self.entry = tk.Entry(self.input_box, font=("Segoe UI", 12),
+                              bg=P["bg_input"], fg=P["text_main"], insertbackground=P["text_main"],
+                              relief=tk.FLAT, bd=0, highlightthickness=0)
         self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=8)
         self.entry.bind("<Return>", lambda e: self.send())
         self.entry.bind("<FocusIn>", self._on_entry_focus_in)
         self.entry.bind("<FocusOut>", self._on_entry_focus_out)
         self.entry.bind("<Key>", self._on_entry_key)
         self.entry.bind("<<Paste>>", self._on_entry_paste)
-
         self.send_btn = self._make_btn(self.input_box, "Отправить  ➤", self.send, "accent", padx=18, pady=8, font_size=10)
         self.send_btn.pack(side=tk.RIGHT, padx=(10, 0))
-
         self.chips_bar = tk.Frame(self.root, bg=P["bg_main"])
         self.chips_bar.pack(fill=tk.X, side=tk.BOTTOM, padx=18, pady=(6, 10))
         self.chips_lbl = tk.Label(self.chips_bar, text="Попробуй:", font=("Segoe UI", 9), bg=P["bg_main"], fg=P["text_muted"])
         self.chips_lbl.pack(side=tk.LEFT, padx=(0, 8))
-
         sample_prompts = [
             "Что такое файл?",
             "Квантовый компьютер",
@@ -3092,39 +3038,31 @@ class MindAIApp:
         for pr in sample_prompts:
             chip = self._make_btn(self.chips_bar, pr, lambda p=pr: self.send_preset(p), "chip", padx=9, pady=4, font_size=8)
             chip.pack(side=tk.LEFT, padx=(0, 5))
-
         self.bottom_divider = tk.Frame(self.root, bg=P["border"], height=1)
         self.bottom_divider.pack(fill=tk.X, side=tk.BOTTOM)
-
         self.chat_wrap = tk.Frame(self.root, bg=P["bg_main"])
         self.chat_wrap.pack(fill=tk.BOTH, expand=True)
-
         self.chat_canvas = tk.Canvas(self.chat_wrap, bg=P["bg_main"], highlightthickness=0, bd=0)
         self.vbar = tk.Scrollbar(self.chat_wrap, orient=tk.VERTICAL, command=self.chat_canvas.yview, width=10, bd=0, relief=tk.FLAT)
         self.chat_canvas.configure(yscrollcommand=self.vbar.set)
         self.vbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.chat_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
         self.chat_inner = tk.Frame(self.chat_canvas, bg=P["bg_main"])
         self._chat_window_id = self.chat_canvas.create_window((0, 0), window=self.chat_inner, anchor="nw")
-
         self.chat_inner.bind("<Configure>", self._on_inner_configure)
         self.chat_canvas.bind("<Configure>", self._on_canvas_configure)
         self.root.bind_all("<MouseWheel>", self._on_mousewheel)
-
         self._show_placeholder()
 
     def apply_theme(self):
         self.P = PALETTES[self.theme_name]
         P = self.P
         self.root.configure(bg=P["bg_main"])
-
         for f in getattr(self, "_header_frames", []):
             try:
                 f.config(bg=P["bg_surface"])
             except tk.TclError:
                 pass
-
         self.header.config(bg=P["bg_surface"])
         if hasattr(self, "logo_lbl"):
             self.logo_lbl.config(bg=P["bg_surface"])
@@ -3141,35 +3079,25 @@ class MindAIApp:
         self.status_dot.config(bg=P["bg_surface"], fg=P[self._status_state])
         self.stats_lbl.config(bg=P["bg_surface"], fg=P["text_muted"])
         self.header_divider.config(bg=P["border"])
-
         self.bottom_outer.config(bg=P["bg_surface"])
         self.bottom_divider.config(bg=P["border"])
-        self.input_box.config(
-            bg=P["bg_input"],
-            highlightbackground=(P["accent"] if self._entry_focused else P["border"]),
-            highlightcolor=P["accent"]
-        )
-        self.entry.config(
-            bg=P["bg_input"],
-            fg=(P["placeholder"] if self.placeholder_active else P["text_main"]),
-            insertbackground=P["text_main"]
-        )
-
+        self.input_box.config(bg=P["bg_input"],
+                              highlightbackground=(P["accent"] if self._entry_focused else P["border"]),
+                              highlightcolor=P["accent"])
+        self.entry.config(bg=P["bg_input"],
+                          fg=(P["placeholder"] if self.placeholder_active else P["text_main"]),
+                          insertbackground=P["text_main"])
         self.chips_bar.config(bg=P["bg_main"])
         self.chips_lbl.config(bg=P["bg_main"], fg=P["text_muted"])
-
         self.chat_wrap.config(bg=P["bg_main"])
         self.chat_canvas.config(bg=P["bg_main"])
         self.chat_inner.config(bg=P["bg_main"])
         try:
-            self.vbar.config(
-                bg=P["scroll_bg"], troughcolor=P["scroll_trough"],
-                activebackground=P["scroll_active"], bd=0, relief=tk.FLAT,
-                highlightthickness=0, width=10
-            )
+            self.vbar.config(bg=P["scroll_bg"], troughcolor=P["scroll_trough"],
+                             activebackground=P["scroll_active"], bd=0, relief=tk.FLAT,
+                             highlightthickness=0, width=10)
         except Exception:
             pass
-
         alive = []
         for w, role in self._btns:
             try:
@@ -3179,10 +3107,8 @@ class MindAIApp:
             except Exception:
                 continue
         self._btns = alive
-
         if hasattr(self, "theme_btn"):
             self.theme_btn.config(text="☀ Светлая" if self.theme_name == "dark" else "☾ Тёмная")
-
         if self.placeholder_active:
             self.entry.config(fg=P["placeholder"])
 
@@ -3286,26 +3212,19 @@ class MindAIApp:
     def _rounded_rect(self, canvas, x1, y1, x2, y2, radius=12, **kwargs):
         r = radius
         points = [
-            x1 + r, y1, x1 + r, y1,
-            x2 - r, y1, x2 - r, y1,
-            x2, y1, x2, y1 + r,
-            x2, y1 + r, x2, y2 - r,
-            x2, y2 - r, x2, y2,
-            x2 - r, y2, x2 - r, y2,
-            x1 + r, y2, x1 + r, y2,
-            x1, y2, x1, y2 - r,
-            x1, y2 - r, x1, y1 + r,
-            x1, y1 + r, x1, y1,
+            x1 + r, y1, x1 + r, y1, x2 - r, y1, x2 - r, y1,
+            x2, y1, x2, y1 + r, x2, y1 + r, x2, y2 - r,
+            x2, y2 - r, x2, y2, x2 - r, y2, x2 - r, y2,
+            x1 + r, y2, x1 + r, y2, x1, y2, x1, y2 - r,
+            x1, y2 - r, x1, y1 + r, x1, y1 + r, x1, y1,
         ]
         return canvas.create_polygon(points, smooth=True, splinesteps=24, **kwargs)
 
     def _render_sys(self, row, text):
         P = self.P
-        lbl = tk.Label(
-            row, text=text, bg=P["bg_main"], fg=P["amber"],
-            font=("Segoe UI", 9, "italic"), justify=tk.CENTER,
-            wraplength=max(320, self._bubble_text_width() + 180)
-        )
+        lbl = tk.Label(row, text=text, bg=P["bg_main"], fg=P["amber"],
+                       font=("Segoe UI", 9, "italic"), justify=tk.CENTER,
+                       wraplength=max(320, self._bubble_text_width() + 180))
         lbl.pack(fill=tk.X, pady=2, padx=40)
 
     def _render_bubble_row(self, row, role, text, badge, time_str):
@@ -3316,10 +3235,8 @@ class MindAIApp:
             cont.pack(side=tk.RIGHT, padx=(120, 0))
         else:
             cont.pack(side=tk.LEFT, padx=(0, 120))
-
         meta = tk.Frame(cont, bg=P["bg_main"])
         meta.pack(fill=tk.X, pady=(0, 3))
-
         if is_user:
             tk.Label(meta, text=f"Ты  •  {time_str}", bg=P["bg_main"], fg=P["text_dim"], font=("Segoe UI", 8)).pack(side=tk.RIGHT)
         else:
@@ -3328,37 +3245,28 @@ class MindAIApp:
                 bbg, bfg = self._badge_colors(badge)
                 tk.Label(meta, text=badge, bg=bbg, fg=bfg, font=("Segoe UI", 8, "bold"), padx=6, pady=1).pack(side=tk.LEFT, padx=(6, 0))
             tk.Label(meta, text=f"•  {time_str}", bg=P["bg_main"], fg=P["text_dim"], font=("Segoe UI", 8)).pack(side=tk.LEFT, padx=(6, 0))
-
         bubble_bg = P["bubble_user"] if is_user else P["bubble_ai"]
         bubble_border = P["bubble_user_border"] if is_user else P["bubble_ai_border"]
         wrap_w = self._bubble_text_width()
-
         canvas = tk.Canvas(cont, bg=P["bg_main"], highlightthickness=0, bd=0)
-        text_id = canvas.create_text(
-            16, 13, text=text, anchor="nw", width=wrap_w,
-            fill=P["text_main"], font=("Segoe UI", 11)
-        )
+        text_id = canvas.create_text(16, 13, text=text, anchor="nw", width=wrap_w,
+                                     fill=P["text_main"], font=("Segoe UI", 11))
         try:
             canvas.update_idletasks()
             bbox = canvas.bbox(text_id)
         except Exception:
             bbox = None
-
         if bbox:
             tw = bbox[2] - bbox[0]
             th = bbox[3] - bbox[1]
         else:
             tw = min(wrap_w, 12 * max(len(text), 10))
             th = 22
-
         w = max(64, int(tw) + 32)
         h = max(40, int(th) + 26)
         canvas.config(width=w, height=h)
-
-        rect_id = self._rounded_rect(
-            canvas, 1, 1, w - 1, h - 1, radius=14,
-            fill=bubble_bg, outline=bubble_border, width=1
-        )
+        rect_id = self._rounded_rect(canvas, 1, 1, w - 1, h - 1, radius=14,
+                                     fill=bubble_bg, outline=bubble_border, width=1)
         canvas.tag_lower(rect_id)
         canvas.pack(anchor="e" if is_user else "w", pady=(0, 2))
 
@@ -3474,14 +3382,11 @@ class MindAIApp:
             return
         self.entry.delete(0, tk.END)
         self.add_message("user", txt)
-
         intents, remainder = detect_smalltalk(txt)
         utok = set(clean_words(txt))
-
         is_personal = (not self.engine.is_question(txt)) and bool(utok & {"я", "меня", "мне", "мой", "моя", "моё", "мои", "мы", "наш"})
         if is_personal and not intents:
             self.engine.save_line(private_file, txt)
-
         low = txt.lower()
         story_strong = ("истор", "сюжет", "сказк", "рассказ", "пофантаз", "сочини", "представь", "придумай")
         story_weak = ("напиши",)
@@ -3489,7 +3394,6 @@ class MindAIApp:
             any(w in low for w in story_strong)
             or (any(w in low for w in story_weak) and any(w in low for w in ("истор", "сюжет", "сказк", "рассказ")))
         )
-
         query_source = remainder if intents else txt
         q_lemmas = []
         for w in clean_words(query_source):
@@ -3500,32 +3404,24 @@ class MindAIApp:
                 continue
             if lem not in q_lemmas:
                 q_lemmas.append(lem)
-
         q_lemmas = expand_synonyms(q_lemmas)
-
         if is_story and not (intents and all(i in ("thanks", "farewell", "greeting", "how_are_you") for i in intents)):
             story_topic = q_lemmas or (self.engine.valid_context_topic() or []) or ["космос"]
             badge, ans = self.engine.generate_response(query_lemmas=story_topic, is_story=True)
-
         elif ("more_detail" in intents or "more_any" in intents) and not is_story:
             mode = "more_detail" if "more_detail" in intents else "more_any"
             target_topic = q_lemmas if q_lemmas else (self.engine.valid_context_topic() or [])
             badge, ans, _ = self.engine.expand_topic_response(target_topic, mode=mode)
-
         elif q_lemmas:
             badge, ans = self.engine.generate_response(query_lemmas=q_lemmas, is_story=False)
-
         elif intents:
             badge, ans = self.engine.smalltalk_response(intents, txt)
-
         elif self.engine.context_topic_lemmas:
             badge, ans, _ = self.engine.expand_topic_response(
                 self.engine.valid_context_topic() or [], mode="more_any"
             )
-
         else:
             badge, ans = "Диалог", self.engine._synthesize_smalltalk("unknown")
-
         self.engine.last_response_text = ans
         self.add_message("ai", ans, badge)
         self.engine.append_chat_history(txt, ans, badge)
@@ -3554,18 +3450,14 @@ class MindAIApp:
     def _styled_scrolled_text(self, parent, font=("Segoe UI", 10)):
         P = self.P
         wrap_frame = tk.Frame(parent, bg=P["bg_surface"], highlightthickness=1, highlightbackground=P["border"])
-        txt = tk.Text(
-            wrap_frame, wrap=tk.WORD, font=font,
-            bg=P["bg_surface"], fg=P["text_main"], bd=0,
-            highlightthickness=0, padx=16, pady=14,
-            insertbackground=P["text_main"]
-        )
-        sb = tk.Scrollbar(
-            wrap_frame, orient=tk.VERTICAL, command=txt.yview,
-            width=10, bd=0, relief=tk.FLAT, highlightthickness=0,
-            bg=P["scroll_bg"], troughcolor=P["scroll_trough"],
-            activebackground=P["scroll_active"]
-        )
+        txt = tk.Text(wrap_frame, wrap=tk.WORD, font=font,
+                      bg=P["bg_surface"], fg=P["text_main"], bd=0,
+                      highlightthickness=0, padx=16, pady=14,
+                      insertbackground=P["text_main"])
+        sb = tk.Scrollbar(wrap_frame, orient=tk.VERTICAL, command=txt.yview,
+                          width=10, bd=0, relief=tk.FLAT, highlightthickness=0,
+                          bg=P["scroll_bg"], troughcolor=P["scroll_trough"],
+                          activebackground=P["scroll_active"])
         txt.configure(yscrollcommand=sb.set)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -3579,10 +3471,8 @@ class MindAIApp:
         win.configure(bg=P["bg_main"])
         _apply_window_icon(win, self.theme_name)
         win.after(30, lambda w=win: _set_titlebar_theme(w, self.theme_name == "dark"))
-
         wrap_frame, box, sb = self._styled_scrolled_text(win, font=("Segoe UI", 10))
         wrap_frame.pack(fill=tk.BOTH, expand=True, padx=16, pady=16)
-
         priv = open(private_file, encoding="utf-8").read().strip() if os.path.exists(private_file) else "Пусто."
         pub = open(public_file, encoding="utf-8").read().strip() if os.path.exists(public_file) else "Пусто."
         box.insert(tk.END, f"=== ЛИЧНАЯ ПАМЯТЬ ===\n{priv}\n\n=== БАЗА ЗНАНИЙ (knowledge.txt) ===\n{pub}")
@@ -3600,27 +3490,20 @@ class MindAIApp:
         win.configure(bg=P["bg_main"])
         _apply_window_icon(win, self.theme_name)
         win.after(30, lambda w=win: _set_titlebar_theme(w, self.theme_name == "dark"))
-
         list_wrap = tk.Frame(win, bg=P["bg_surface"], highlightthickness=1, highlightbackground=P["border"])
         list_wrap.pack(fill=tk.BOTH, expand=True, padx=16, pady=16)
-
-        lb = tk.Listbox(
-            list_wrap, font=("Segoe UI", 10),
-            bg=P["bg_surface"], fg=P["text_main"], bd=0,
-            highlightthickness=0,
-            selectbackground=P["accent"], selectforeground="#FFFFFF",
-            activestyle="none"
-        )
-        sb = tk.Scrollbar(
-            list_wrap, orient=tk.VERTICAL, command=lb.yview,
-            width=10, bd=0, relief=tk.FLAT, highlightthickness=0,
-            bg=P["scroll_bg"], troughcolor=P["scroll_trough"],
-            activebackground=P["scroll_active"]
-        )
+        lb = tk.Listbox(list_wrap, font=("Segoe UI", 10),
+                        bg=P["bg_surface"], fg=P["text_main"], bd=0,
+                        highlightthickness=0,
+                        selectbackground=P["accent"], selectforeground="#FFFFFF",
+                        activestyle="none")
+        sb = tk.Scrollbar(list_wrap, orient=tk.VERTICAL, command=lb.yview,
+                          width=10, bd=0, relief=tk.FLAT, highlightthickness=0,
+                          bg=P["scroll_bg"], troughcolor=P["scroll_trough"],
+                          activebackground=P["scroll_active"])
         lb.configure(yscrollcommand=sb.set)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         lb.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
         for _, t, txt in entries:
             lb.insert(tk.END, f"[{t}] {txt}")
         def del_sel():
